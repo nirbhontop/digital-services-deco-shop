@@ -1,0 +1,28 @@
+name: Sync shop catalogue
+
+on:
+  schedule:
+    # Every 6 hours (UTC).
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger shop sync
+        env:
+          SHOP_BASE_URL: ${{ vars.SHOP_BASE_URL }}
+          SYNC_SECRET: ${{ secrets.SYNC_SECRET }}
+        run: |
+          if [ -z "$SHOP_BASE_URL" ] || [ -z "$SYNC_SECRET" ]; then
+            echo "Set the SHOP_BASE_URL repository variable and SYNC_SECRET secret first." >&2
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${SYNC_SECRET}" \
+            --header "Accept: application/json" \
+            "${SHOP_BASE_URL%/}/api/sync"
+          echo
