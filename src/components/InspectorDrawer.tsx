@@ -3,12 +3,12 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ChangeEvent,
 } from "react";
 import clsx from "clsx";
-import type { ShopCategory } from "@/lib/constants";
 import { formatOrderLine } from "@/lib/pricing";
 import {
   AVATAR_MODES,
@@ -16,19 +16,17 @@ import {
   BUNDLE_ROLE_LABELS,
   DEFAULT_IDENTITY,
   NEUTRAL_AVATAR_COLORS,
-  pieceFromShopItem,
+  applyItemToStack,
+  emptyProfileStack,
   type ProfileContext,
   type ProfileIdentity,
   type ProfileStack,
-  type ProfileStackKey,
 } from "@/lib/preview";
 import type { ShopItemDTO } from "@/lib/types";
-import { AssetThumb } from "./AssetMedia";
 import { CopyButton } from "./CopyButton";
+import { FrameProfilePreview } from "./FrameProfilePreview";
 import { ProfilePopout } from "./ProfilePopout";
 import {
-  CheckIcon,
-  ChevronDownIcon,
   CloseIcon,
   PauseIcon,
   PlayIcon,
@@ -39,14 +37,12 @@ import {
 
 interface InspectorDrawerProps {
   item: ShopItemDTO;
-  items: readonly ShopItemDTO[];
   identity: ProfileIdentity;
   stack: ProfileStack;
   context: ProfileContext;
   playing: boolean;
   onClose: () => void;
   onIdentityChange: (next: ProfileIdentity) => void;
-  onStackChange: (next: ProfileStack) => void;
   onContextChange: (next: ProfileContext) => void;
   onPlayingChange: (next: boolean) => void;
   /** Opens the LTC checkout dialog for this collectible. */
@@ -70,108 +66,6 @@ const ACCEPTED_AVATAR_TYPES = [
 ] as const;
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-
-const SLOT_CONFIG: readonly {
-  key: ProfileStackKey;
-  label: string;
-  category: ShopCategory;
-  pickerTitle: string;
-  fit: "cover" | "contain";
-}[] = [
-  {
-    key: "decoration",
-    label: "Avatar decoration",
-    category: "AVATAR_DECORATION",
-    pickerTitle: "Avatar decorations",
-    fit: "contain",
-  },
-  {
-    key: "banner",
-    label: "Frame",
-    category: "BANNER",
-    pickerTitle: "Frames",
-    fit: "cover",
-  },
-  {
-    key: "effect",
-    label: "Profile effect",
-    category: "PROFILE_EFFECT",
-    pickerTitle: "Profile effects",
-    fit: "contain",
-  },
-  {
-    key: "nameplate",
-    label: "Nameplate",
-    category: "NAMEPLATE",
-    pickerTitle: "Nameplates",
-    fit: "cover",
-  },
-  {
-    key: "frame",
-    label: "Profile frame",
-    category: "PROFILE_FRAME",
-    pickerTitle: "Profile frames",
-    fit: "contain",
-  },
-];
-
-function SlotGlyph({
-  slot,
-  className,
-}: {
-  slot: ProfileStackKey;
-  className?: string;
-}) {
-  const props = {
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    className,
-    "aria-hidden": true as const,
-  };
-  switch (slot) {
-    case "decoration":
-      return (
-        <svg {...props}>
-          <path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
-          <path d="m18.5 15 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" />
-        </svg>
-      );
-    case "banner":
-      return (
-        <svg {...props}>
-          <rect x="3" y="5" width="18" height="14" rx="2.5" />
-          <circle cx="8.5" cy="10" r="1.3" />
-          <path d="m4 17 5-4.5 4 3.5 2.5-2.5L20 17" />
-        </svg>
-      );
-    case "effect":
-      return (
-        <svg {...props}>
-          <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
-          <circle cx="12" cy="12" r="3.2" />
-        </svg>
-      );
-    case "nameplate":
-      return (
-        <svg {...props}>
-          <rect x="3" y="7" width="18" height="10" rx="2.5" />
-          <path d="M7 10.5h5M7 13.5h8" />
-        </svg>
-      );
-    case "frame":
-      return (
-        <svg {...props}>
-          <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
-          <rect x="8" y="8" width="8" height="8" rx="1.2" />
-          <path d="M3.5 8.5V6A2.5 2.5 0 0 1 6 3.5h2.5M15.5 20.5H18a2.5 2.5 0 0 0 2.5-2.5v-2.5" />
-        </svg>
-      );
-  }
-}
 
 function priceSourceNote(item: ShopItemDTO): string {
   if (item.price.source === "override") return "Per-item price override";
@@ -197,19 +91,16 @@ function isDefaultIdentity(identity: ProfileIdentity): boolean {
  */
 export function InspectorDrawer({
   item,
-  items,
   identity,
   stack,
   context,
   playing,
   onClose,
   onIdentityChange,
-  onStackChange,
   onContextChange,
   onPlayingChange,
   onBuy,
 }: InspectorDrawerProps) {
-  const [openSlot, setOpenSlot] = useState<ProfileStackKey | null>(null);
   const [avatarError, setAvatarError] = useState<string | null>(null);
   const [customAvatarName, setCustomAvatarName] = useState<string | null>(null);
 
@@ -289,19 +180,6 @@ export function InspectorDrawer({
     };
   }, [onClose]);
 
-  const handlePick = useCallback(
-    (slot: ProfileStackKey, nextItem: ShopItemDTO | null) => {
-      onStackChange({
-        ...stack,
-        [slot]: nextItem ? pieceFromShopItem(nextItem) : null,
-      });
-      if (slot === "nameplate" && nextItem) {
-        onContextChange("server");
-      }
-    },
-    [onContextChange, onStackChange, stack],
-  );
-
   const handleFieldChange = useCallback(
     (field: "displayName" | "username" | "bio", value: string) => {
       const nextValue =
@@ -367,6 +245,21 @@ export function InspectorDrawer({
     setAvatarError(null);
     onIdentityChange(DEFAULT_IDENTITY);
   }, [onIdentityChange]);
+
+  // Bundles always preview their own pieces (never leftovers from earlier
+  // try-ons). Full bundles that ship both a profile frame and a profile
+  // effect use the tall framed profile stage instead of the compact popout.
+  const bundleStack = useMemo(
+    () => applyItemToStack(emptyProfileStack(), item, []),
+    [item],
+  );
+  const isFramePreview =
+    item.category === "PROFILE_FRAME" && Boolean(item.frame);
+  const bundleFrame = bundleStack.frame?.frame ?? null;
+  const bundleEffect = bundleStack.effect?.assetUrl ? bundleStack.effect : null;
+  const isFullBundlePreview =
+    item.category === "BUNDLE" && Boolean(bundleFrame && bundleEffect);
+  const previewStack = item.category === "BUNDLE" ? bundleStack : stack;
 
   const orderLine = formatOrderLine(item);
   const payableWithLtc =
@@ -486,18 +379,44 @@ export function InspectorDrawer({
               }}
               aria-hidden="true"
             />
-            <div className="relative mx-auto w-full max-w-[340px]">
-              <ProfilePopout
-                identity={identity}
-                stack={stack}
-                playing={playing}
-                context={context}
-                extended
-                accentColor={item.accentColor}
-              />
-            </div>
+            {isFramePreview && item.frame ? (
+              <div className="relative mx-auto w-full max-w-[250px] py-1">
+                <FrameProfilePreview
+                  frame={item.frame}
+                  identity={identity}
+                  playing={playing}
+                  accentColor={item.accentColor}
+                />
+              </div>
+            ) : isFullBundlePreview && bundleFrame && bundleEffect ? (
+              <div className="relative mx-auto w-full max-w-[264px] py-1">
+                <FrameProfilePreview
+                  frame={bundleFrame}
+                  banner={bundleStack.banner}
+                  decoration={bundleStack.decoration}
+                  effect={bundleEffect}
+                  nameplate={context === "server" ? bundleStack.nameplate : null}
+                  identity={identity}
+                  playing={playing}
+                  accentColor={item.accentColor}
+                />
+              </div>
+            ) : (
+              <div className="relative mx-auto w-full max-w-[340px]">
+                <ProfilePopout
+                  identity={identity}
+                  stack={previewStack}
+                  playing={playing}
+                  context={context}
+                  extended
+                  accentColor={item.accentColor}
+                />
+              </div>
+            )}
 
-            {context === "main" && stack.nameplate && (
+            {!isFramePreview &&
+              context === "main" &&
+              previewStack.nameplate && (
               <p className="relative mt-3 flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-surface/80 px-3 py-2 text-[12px] leading-4 text-muted">
                 <span>Nameplate shows on Server Profile.</span>
                 <button
@@ -510,185 +429,6 @@ export function InspectorDrawer({
               </p>
             )}
           </div>
-
-          {/* Equipped stack */}
-          <section className="mt-5" aria-labelledby="stack-heading">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3
-                id="stack-heading"
-                className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted"
-              >
-                Equipped stack
-              </h3>
-              <span className="text-[11px] text-subtle">
-                Mix and match real collectibles
-              </span>
-            </div>
-
-            <div className="mt-2.5 space-y-2">
-              {SLOT_CONFIG.map((slot) => {
-                const piece = stack[slot.key];
-                const isOpen = openSlot === slot.key;
-                const options = items.filter(
-                  (candidate) => candidate.category === slot.category,
-                );
-                const pickerId = `slot-picker-${slot.key}`;
-
-                return (
-                  <div
-                    key={slot.key}
-                    className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#1a1b1e]"
-                  >
-                    <div className="flex items-center gap-1 p-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenSlot(isOpen ? null : slot.key)
-                        }
-                        aria-expanded={isOpen}
-                        aria-controls={pickerId}
-                        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 text-left transition hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70"
-                      >
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/[0.06] bg-[#232428] text-muted">
-                          {piece?.assetUrl ? (
-                            <AssetThumb
-                              src={piece.assetUrl}
-                              alt=""
-                              fit={slot.fit}
-                              className={
-                                slot.fit === "contain" ? "p-0.5" : undefined
-                              }
-                            />
-                          ) : (
-                            <SlotGlyph
-                              slot={slot.key}
-                              className="h-5 w-5"
-                            />
-                          )}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[10.5px] font-semibold uppercase leading-4 tracking-[0.07em] text-muted">
-                            {slot.label}
-                          </span>
-                          <span
-                            className={clsx(
-                              "block truncate text-[13px] font-medium leading-5",
-                              piece ? "text-ink" : "text-subtle",
-                            )}
-                          >
-                            {piece ? piece.name : "None"}
-                          </span>
-                        </span>
-                        <ChevronDownIcon
-                          className={clsx(
-                            "h-4 w-4 shrink-0 text-muted transition-transform",
-                            isOpen && "rotate-180",
-                          )}
-                        />
-                      </button>
-
-                      {piece && (
-                        <button
-                          type="button"
-                          onClick={() => handlePick(slot.key, null)}
-                          aria-label={`Remove ${slot.label.toLowerCase()}`}
-                          title={`Remove ${slot.label.toLowerCase()}`}
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70"
-                        >
-                          <CloseIcon className="h-3.5 w-3.5" />
-                        </button>
-                      )}
-                    </div>
-
-                    {isOpen && (
-                      <div
-                        id={pickerId}
-                        className="border-t border-white/[0.06] bg-surface/60 p-2.5"
-                      >
-                        <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
-                          <span className="text-[11px] font-medium text-muted">
-                            Choose {slot.pickerTitle.toLowerCase()}
-                          </span>
-                          <span className="text-[11px] tabular-nums text-subtle">
-                            {options.length}{" "}
-                            {options.length === 1 ? "item" : "items"}
-                          </span>
-                        </div>
-
-                        <div className="nice-scrollbar -mr-1.5 max-h-[300px] overflow-y-auto pr-1.5">
-                          <div className="grid grid-cols-2 gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handlePick(slot.key, null)}
-                              aria-pressed={!piece}
-                              className={clsx(
-                                "flex items-center gap-2 rounded-lg border p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70",
-                                !piece
-                                  ? "border-gold/70 bg-gold/10"
-                                  : "border-white/[0.06] bg-[#232428] hover:border-white/[0.14] hover:bg-raised",
-                              )}
-                            >
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-dashed border-white/[0.12] text-muted">
-                                <CloseIcon className="h-3.5 w-3.5" />
-                              </span>
-                              <span className="text-[12px] font-medium text-ink">
-                                None
-                              </span>
-                            </button>
-
-                            {options.map((candidate) => {
-                              const selected = piece?.skuId === candidate.skuId;
-                              return (
-                                <button
-                                  key={candidate.skuId}
-                                  type="button"
-                                  onClick={() => handlePick(slot.key, candidate)}
-                                  aria-pressed={selected}
-                                  className={clsx(
-                                    "flex min-w-0 items-center gap-2 rounded-lg border p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70",
-                                    selected
-                                      ? "border-gold/70 bg-gold/10"
-                                      : "border-white/[0.06] bg-[#232428] hover:border-white/[0.14] hover:bg-raised",
-                                  )}
-                                >
-                                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md border border-white/[0.05] bg-stage">
-                                    <AssetThumb
-                                      src={candidate.assetUrl}
-                                      alt=""
-                                      fit={slot.fit}
-                                      className={
-                                        slot.fit === "contain"
-                                          ? "p-1"
-                                          : undefined
-                                      }
-                                    />
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <span
-                                      className="block truncate text-[12px] font-medium leading-4 text-ink"
-                                      title={candidate.name}
-                                    >
-                                      {candidate.name}
-                                    </span>
-                                    <span className="mt-0.5 block text-[11px] leading-4 tabular-nums text-muted">
-                                      {candidate.price.display}
-                                    </span>
-                                  </span>
-                                  {selected && (
-                                    <CheckIcon className="mr-0.5 h-3.5 w-3.5 shrink-0 text-[#c9cdfb]" />
-                                  )}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
 
           {/* Preview identity */}
           <section className="mt-5" aria-labelledby="identity-heading">

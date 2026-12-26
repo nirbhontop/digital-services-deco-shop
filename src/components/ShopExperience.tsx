@@ -12,15 +12,15 @@ import clsx from "clsx";
 import {
   filterAndSortItems,
   uniquePriceTierOptions,
+  type ColorFamily,
   type ItemSort,
 } from "@/lib/catalog-query";
-import { SHOP_TABS } from "@/lib/preview";
+import { CATEGORY_META, SHOP_CATEGORIES, type ShopCategory } from "@/lib/constants";
 import { formatRelativeTime } from "@/lib/time";
 import {
   DEFAULT_IDENTITY,
   applyItemToStack,
   emptyProfileStack,
-  type AvatarMode,
   type ProfileContext,
   type ProfileIdentity,
   type ProfileStack,
@@ -28,17 +28,21 @@ import {
 import type { ItemsResponse, PriceRuleDTO, ShopItemDTO } from "@/lib/types";
 import { CheckoutDialog } from "./CheckoutDialog";
 import { CollectibleCard } from "./CollectibleCard";
+import { CollectionCarousel } from "./CollectionCarousel";
+import {
+  FilterPanel,
+  type FilterCollectionOption,
+  type FilterPanelProps,
+} from "./FilterPanel";
 import { InspectorDrawer } from "./InspectorDrawer";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader, type TabId } from "./SiteHeader";
+import { SiteRail } from "./SiteRail";
 import { ParticleField } from "./ParticleField";
-import { StorefrontHero } from "./StorefrontHero";
-import { SwapMedia } from "./AssetMedia";
 import {
   ChevronDownIcon,
   CloseIcon,
   ResetIcon,
-  SearchIcon,
   SlidersIcon,
   SparkleIcon,
 } from "./icons";
@@ -52,95 +56,45 @@ interface ShopExperienceProps {
 }
 
 const SORT_OPTIONS: readonly { value: ItemSort; label: string }[] = [
-  { value: "newest", label: "Newest" },
+  { value: "newest", label: "Recently added" },
   { value: "price_asc", label: "Price: low to high" },
   { value: "price_desc", label: "Price: high to low" },
   { value: "name", label: "Name A–Z" },
 ];
 
-/** Cards in the first batch — 10 rows across a 4-column desktop grid. */
+/** Cards per manual pagination batch. */
 const PAGE_SIZE = 40;
 const AUTO_REFRESH_MS = 60_000;
+const FAVORITES_STORAGE_KEY = "decor-vault:favorites";
 
-const SELECT_CLASS =
-  "h-10 w-full cursor-pointer appearance-none rounded-xl border border-white/[0.09] bg-[#080d19] pl-3 pr-8 text-[12.5px] font-semibold text-[#e9e5da] outline-none transition hover:border-white/[0.18] focus:border-gold/60 focus:ring-2 focus:ring-gold/15";
+/**
+ * The legacy Banners ("Frames") category is retired from the storefront;
+ * its art still serves as collection backdrops inside cards and bundles.
+ */
+const HIDDEN_STOREFRONT_CATEGORIES: readonly ShopCategory[] = ["BANNER"];
 
-const CHIP_CLASS =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[12.5px] font-semibold transition-[background-color,border-color,color,box-shadow] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70";
+/** Item Type order used across the header browse menu and filter rail. */
+const STOREFRONT_CATEGORY_ORDER: readonly ShopCategory[] = [
+  "AVATAR_DECORATION",
+  "NAMEPLATE",
+  "PROFILE_EFFECT",
+  "PROFILE_FRAME",
+  "BUNDLE",
+];
 
-function FreshDropCard({
-  item,
-  onOpen,
-}: {
-  item: ShopItemDTO;
-  onOpen: (item: ShopItemDTO) => void;
-}) {
-  const [hovered, setHovered] = useState(false);
-  const { ref: cardRef, inView } = useInView<HTMLDivElement>();
+function isStorefrontCategory(category: ShopCategory): boolean {
+  return !HIDDEN_STOREFRONT_CATEGORIES.includes(category);
+}
 
+function FreshSkeleton() {
   return (
-    <div
-      ref={cardRef}
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(item)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onOpen(item);
-        }
-      }}
-      onPointerEnter={() => setHovered(true)}
-      onPointerLeave={() => setHovered(false)}
-      aria-label={`Open live preview for ${item.name}`}
-      className="group relative w-[162px] shrink-0 cursor-pointer snap-start text-left outline-none focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-    >
-      <span
-        className="relative block aspect-[5/4] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b1120] transition-[transform,border-color,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:border-gold/45 group-hover:shadow-[0_22px_46px_-26px_rgba(242,198,109,0.5)]"
-        style={{
-          background: `radial-gradient(85% 80% at 50% 30%, ${item.accentColor}30 0%, transparent 70%), linear-gradient(170deg, #101829 0%, #080d19 100%)`,
-        }}
-      >
-        <span className="absolute inset-2.5">
-          <SwapMedia
-            staticUrl={item.assetUrl}
-            animatedUrl={item.animatedAssetUrl}
-            animatedKind={item.animatedAssetKind}
-            playing={hovered || inView}
-            alt=""
-            fit="contain"
-            className="h-full w-full transition-transform duration-500 group-hover:scale-[1.05]"
-            fallback="corner"
-          />
-        </span>
-        <span className="card-sheen" />
-        {item.isNew && (
-          <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-gradient-to-b from-[#ffe5ae] to-[#dfa948] px-2 py-[3px] text-[9px] font-extrabold uppercase tracking-[0.09em] text-[#1a1205] shadow-[0_4px_14px_-2px_rgba(242,198,109,0.75)]">
-            <SparkleIcon className="h-2.5 w-2.5" />
-            New
-          </span>
-        )}
-      </span>
-      <span className="block px-0.5 pt-2.5">
-        <span className="block truncate text-[12.5px] font-semibold text-[#f7f2e6]">
-          {item.name}
-        </span>
-        <span className="mt-0.5 block truncate text-[10.5px] text-subtle">
-          {item.categoryLabel}
-        </span>
-        <span className="mt-1 flex items-baseline gap-1.5">
-          <span className="font-display text-[14px] font-bold tabular-nums text-gold-bright">
-            {item.price.display}
-          </span>
-          {item.price.currency === "USD" &&
-            item.price.officialCents > 0 &&
-            item.price.amountCents < item.price.officialCents && (
-              <span className="text-[11px] tabular-nums text-muted line-through decoration-[#667089]">
-                {item.price.officialDisplay}
-              </span>
-            )}
-        </span>
-      </span>
+    <div aria-hidden="true" className="break-inside-avoid">
+      <div className="skeleton h-[300px] w-full rounded-[18px]" />
+      <div className="space-y-2 px-1 pt-3">
+        <div className="skeleton h-3.5 w-3/4 rounded-full" />
+        <div className="skeleton h-2.5 w-1/2 rounded-full" />
+        <div className="skeleton h-4 w-16 rounded-full" />
+      </div>
     </div>
   );
 }
@@ -152,11 +106,21 @@ export function ShopExperience({
   lastSyncedAt,
 }: ShopExperienceProps) {
   const [catalog, setCatalog] = useState<ShopItemDTO[]>(items);
-  const [activeTab, setActiveTab] = useState<TabId>("ALL");
   const [query, setQuery] = useState("");
+  const [selectedCategories, setSelectedCategories] = useState<ShopCategory[]>(
+    [],
+  );
+  const [collection, setCollection] = useState<string | null>(null);
   const [tierKey, setTierKey] = useState<string | null>(null);
+  const [color, setColor] = useState<ColorFamily | null>(null);
+  const [onSale, setOnSale] = useState(false);
+  const [newOnly, setNewOnly] = useState(false);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoriteSkus, setFavoriteSkus] = useState<string[]>([]);
   const [sort, setSort] = useState<ItemSort>("newest");
   const [compareOfficial, setCompareOfficial] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(true);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -175,11 +139,31 @@ export function ShopExperience({
     id: number;
     message: string;
   } | null>(null);
+
+  const visibleCategories = useMemo<ShopCategory[]>(
+    () => SHOP_CATEGORIES.filter(isStorefrontCategory).sort(
+      (a, b) =>
+        STOREFRONT_CATEGORY_ORDER.indexOf(a) -
+        STOREFRONT_CATEGORY_ORDER.indexOf(b),
+    ),
+    [],
+  );
+
+  const storefrontItems = useMemo(
+    () => catalog.filter((item) => isStorefrontCategory(item.category)),
+    [catalog],
+  );
+
   const skuSetRef = useRef<Set<string>>(
-    new Set(items.map((item) => item.skuId)),
+    new Set(
+      items
+        .filter((item) => isStorefrontCategory(item.category))
+        .map((item) => item.skuId),
+    ),
   );
   const fingerprintRef = useRef(
     items
+      .filter((item) => isStorefrontCategory(item.category))
       .map(
         (item) =>
           `${item.skuId}:${item.price.amountCents}:${item.lastSyncedAt}`,
@@ -188,10 +172,32 @@ export function ShopExperience({
   );
   const refreshInFlightRef = useRef(false);
 
+  // Persisted favorites.
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+      if (!raw) return;
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        setFavoriteSkus(
+          parsed.filter((value): value is string => typeof value === "string"),
+        );
+      }
+    } catch {
+      // Storage can be unavailable in private contexts; favorites still work
+      // for the current visit.
+    }
+  }, []);
+
   useEffect(() => {
     setCatalog(items);
-    skuSetRef.current = new Set(items.map((item) => item.skuId));
+    skuSetRef.current = new Set(
+      items
+        .filter((item) => isStorefrontCategory(item.category))
+        .map((item) => item.skuId),
+    );
     fingerprintRef.current = items
+      .filter((item) => isStorefrontCategory(item.category))
       .map(
         (item) =>
           `${item.skuId}:${item.price.amountCents}:${item.lastSyncedAt}`,
@@ -215,9 +221,14 @@ export function ShopExperience({
       if (!Array.isArray(data.items)) return;
 
       const nextItems = data.items;
+      const nextStorefront = nextItems.filter((item) =>
+        isStorefrontCategory(item.category),
+      );
       const previousSkus = skuSetRef.current;
-      const added = nextItems.filter((item) => !previousSkus.has(item.skuId));
-      const nextFingerprint = nextItems
+      const added = nextStorefront.filter(
+        (item) => !previousSkus.has(item.skuId),
+      );
+      const nextFingerprint = nextStorefront
         .map(
           (item) =>
             `${item.skuId}:${item.price.amountCents}:${item.lastSyncedAt}`,
@@ -226,10 +237,10 @@ export function ShopExperience({
 
       if (nextFingerprint !== fingerprintRef.current) {
         fingerprintRef.current = nextFingerprint;
-        skuSetRef.current = new Set(nextItems.map((item) => item.skuId));
+        skuSetRef.current = new Set(nextStorefront.map((item) => item.skuId));
         setCatalog(nextItems);
 
-        const latestSync = nextItems.reduce(
+        const latestSync = nextStorefront.reduce(
           (latest, item) =>
             item.lastSyncedAt > latest ? item.lastSyncedAt : latest,
           data.generatedAt,
@@ -288,48 +299,96 @@ export function ShopExperience({
     return () => window.clearTimeout(timer);
   }, [liveNotice]);
 
+  useEffect(() => {
+    if (!mobileFiltersOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileFiltersOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileFiltersOpen]);
+
   const syncLabel = formatRelativeTime(lastSync, generatedAtState);
-  const syncTitle = `Last synced ${syncLabel} · ${catalog.length} collectibles · ${rules.length} price tiers`;
+  const syncTitle = `Last synced ${syncLabel} · ${storefrontItems.length.toLocaleString("en-US")} collectibles · ${rules.length} price tiers`;
 
-  const collectionCount = useMemo(
-    () => new Set(catalog.map((item) => item.collection)).size,
-    [catalog],
-  );
-
-  const counts = useMemo(() => {
-    const next: Record<string, number> = { ALL: catalog.length };
-    for (const item of catalog) {
+  const categoryCounts = useMemo(() => {
+    const next: Record<string, number> = {};
+    for (const item of storefrontItems) {
       next[item.category] = (next[item.category] ?? 0) + 1;
     }
     return next;
-  }, [catalog]);
+  }, [storefrontItems]);
 
-  const tiers = useMemo(() => uniquePriceTierOptions(catalog), [catalog]);
+  const collectionOptions = useMemo<FilterCollectionOption[]>(() => {
+    const counts = new Map<string, number>();
+    for (const item of storefrontItems) {
+      counts.set(item.collection, (counts.get(item.collection) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [storefrontItems]);
 
-  const freshRailItems = useMemo(
-    () =>
-      [...catalog]
-        .sort((a, b) => {
-          const delta =
-            new Date(b.lastSyncedAt).getTime() -
-            new Date(a.lastSyncedAt).getTime();
-          return delta !== 0 ? delta : a.name.localeCompare(b.name);
-        })
-        .slice(0, 10),
-    [catalog],
+  const tiers = useMemo(
+    () => uniquePriceTierOptions(storefrontItems),
+    [storefrontItems],
   );
 
+  const storefrontSkuSet = useMemo(
+    () => new Set(storefrontItems.map((item) => item.skuId)),
+    [storefrontItems],
+  );
+  const favoriteCount = useMemo(
+    () => favoriteSkus.filter((skuId) => storefrontSkuSet.has(skuId)).length,
+    [favoriteSkus, storefrontSkuSet],
+  );
+  const favoriteSet = useMemo(() => new Set(favoriteSkus), [favoriteSkus]);
+
+  const toggleFavorite = useCallback((skuId: string) => {
+    setFavoriteSkus((current) => {
+      const next = current.includes(skuId)
+        ? current.filter((value) => value !== skuId)
+        : [...current, skuId];
+      try {
+        window.localStorage.setItem(
+          FAVORITES_STORAGE_KEY,
+          JSON.stringify(next),
+        );
+      } catch {
+        // Ignore storage quota/privacy failures.
+      }
+      return next;
+    });
+  }, []);
+
   // Filtering runs directly on the live query and state so results swap in the
-  // same render as each keystroke instead of trailing behind a transition.
+  // same render as each click or keystroke instead of trailing behind.
   const filteredItems = useMemo(
     () =>
-      filterAndSortItems(catalog, {
-        category: activeTab === "ALL" ? null : activeTab,
+      filterAndSortItems(storefrontItems, {
+        categories: selectedCategories,
+        collection,
         q: query,
         tierKey,
+        color,
+        onSale,
+        newOnly,
+        skuIds: favoritesOnly ? favoriteSkus : undefined,
         sort,
       }),
-    [catalog, activeTab, query, tierKey, sort],
+    [
+      storefrontItems,
+      selectedCategories,
+      collection,
+      query,
+      tierKey,
+      color,
+      onSale,
+      newOnly,
+      favoritesOnly,
+      favoriteSkus,
+      sort,
+    ],
   );
 
   const visibleItems = useMemo(
@@ -355,13 +414,44 @@ export function ShopExperience({
   }, [loadingMore]);
 
   const hasNarrowingFilter =
-    activeTab !== "ALL" || query.trim().length > 0 || tierKey !== null;
-  const isNonDefaultView =
+    selectedCategories.length > 0 ||
+    collection !== null ||
+    query.trim().length > 0 ||
+    tierKey !== null ||
+    color !== null ||
+    onSale ||
+    newOnly ||
+    favoritesOnly;
+
+  const hasActiveFilters =
     hasNarrowingFilter || sort !== "newest" || !compareOfficial;
 
+  const activeFilterCount =
+    selectedCategories.length +
+    (collection ? 1 : 0) +
+    (tierKey ? 1 : 0) +
+    (color ? 1 : 0) +
+    (onSale ? 1 : 0) +
+    (newOnly ? 1 : 0) +
+    (favoritesOnly ? 1 : 0);
+
   const visibleSummary = hasNarrowingFilter
-    ? `Showing ${filteredItems.length.toLocaleString("en-US")} of ${catalog.length.toLocaleString("en-US")}`
+    ? `Showing ${filteredItems.length.toLocaleString("en-US")} of ${storefrontItems.length.toLocaleString("en-US")}`
     : `${filteredItems.length.toLocaleString("en-US")} ${filteredItems.length === 1 ? "item" : "items"}`;
+
+  const catalogueHeading = favoritesOnly
+    ? "Your favorites"
+    : query.trim().length > 0
+      ? "Search results"
+      : collection
+        ? collection
+        : selectedCategories.length === 1
+          ? CATEGORY_META[selectedCategories[0]!].label
+          : selectedCategories.length > 1
+            ? "Filtered collectibles"
+            : newOnly
+              ? "Fresh drops"
+              : "All collectibles";
 
   const scrollToCatalogue = useCallback(() => {
     const target = document.getElementById("catalogue");
@@ -395,14 +485,6 @@ export function ShopExperience({
     setFreshSkus(new Set());
   }, [reanchorCatalogue]);
 
-  const handleTabChange = useCallback(
-    (tab: TabId) => {
-      resetPaging();
-      setActiveTab(tab);
-    },
-    [resetPaging],
-  );
-
   const handleQueryChange = useCallback(
     (value: string) => {
       resetPaging();
@@ -411,14 +493,9 @@ export function ShopExperience({
     [resetPaging],
   );
 
-  const handleTierChange = useCallback(
-    (event: ChangeEvent<HTMLSelectElement>) => {
-      const value = event.target.value;
-      resetPaging();
-      setTierKey(value === "ALL" ? null : value);
-    },
-    [resetPaging],
-  );
+  const handleSearchSubmit = useCallback(() => {
+    scrollToCatalogue();
+  }, [scrollToCatalogue]);
 
   const handleSortChange = useCallback(
     (event: ChangeEvent<HTMLSelectElement>) => {
@@ -429,11 +506,107 @@ export function ShopExperience({
     [resetPaging],
   );
 
+  const toggleCategory = useCallback(
+    (category: ShopCategory) => {
+      resetPaging();
+      setSelectedCategories((current) =>
+        current.includes(category)
+          ? current.filter((value) => value !== category)
+          : [...current, category],
+      );
+    },
+    [resetPaging],
+  );
+
+  const handleSelectCategory = useCallback(
+    (category: TabId) => {
+      resetPaging();
+      setSelectedCategories(category === "ALL" ? [] : [category]);
+      scrollToCatalogue();
+    },
+    [resetPaging, scrollToCatalogue],
+  );
+
+  const handleCollectionChange = useCallback(
+    (next: string | null) => {
+      resetPaging();
+      setCollection(next);
+    },
+    [resetPaging],
+  );
+
+  const handleCarouselCollection = useCallback(
+    (next: string) => {
+      resetPaging();
+      setSelectedCategories([]);
+      setQuery("");
+      setTierKey(null);
+      setColor(null);
+      setOnSale(false);
+      setNewOnly(false);
+      setFavoritesOnly(false);
+      setCollection(next);
+      scrollToCatalogue();
+    },
+    [resetPaging, scrollToCatalogue],
+  );
+
+  const handleTierChange = useCallback(
+    (next: string | null) => {
+      resetPaging();
+      setTierKey(next);
+    },
+    [resetPaging],
+  );
+
+  const handleColorChange = useCallback(
+    (next: ColorFamily | null) => {
+      resetPaging();
+      setColor(next);
+    },
+    [resetPaging],
+  );
+
+  const handleToggleOnSale = useCallback(() => {
+    resetPaging();
+    setOnSale((value) => !value);
+  }, [resetPaging]);
+
+  const handleToggleNewOnly = useCallback(() => {
+    resetPaging();
+    setNewOnly((value) => !value);
+  }, [resetPaging]);
+
+  const handleToggleCompareOfficial = useCallback(() => {
+    setCompareOfficial((value) => !value);
+  }, []);
+
+  const handleToggleFavorites = useCallback(() => {
+    resetPaging();
+    setFavoritesOnly((value) => !value);
+  }, [resetPaging]);
+
+  const handleShowFreshDrops = useCallback(() => {
+    resetPaging();
+    if (newOnly) {
+      setNewOnly(false);
+    } else {
+      setNewOnly(true);
+      setFavoritesOnly(false);
+    }
+    scrollToCatalogue();
+  }, [newOnly, resetPaging, scrollToCatalogue]);
+
   const handleReset = useCallback(() => {
     resetPaging();
     setQuery("");
-    setActiveTab("ALL");
+    setSelectedCategories([]);
+    setCollection(null);
     setTierKey(null);
+    setColor(null);
+    setOnSale(false);
+    setNewOnly(false);
+    setFavoritesOnly(false);
     setSort("newest");
     setCompareOfficial(true);
   }, [resetPaging]);
@@ -480,10 +653,6 @@ export function ShopExperience({
     setIdentity(next);
   }, []);
 
-  const handleStackChange = useCallback((next: ProfileStack) => {
-    setStack(next);
-  }, []);
-
   const handleContextChange = useCallback((next: ProfileContext) => {
     setContext(next);
   }, []);
@@ -492,382 +661,421 @@ export function ShopExperience({
     setPlaying(next);
   }, []);
 
-  const handleCardAvatarModeChange = useCallback((mode: AvatarMode) => {
-    setIdentity((current) => ({ ...current, avatarMode: mode }));
-  }, []);
+  const filterPanelProps: FilterPanelProps = {
+    categories: visibleCategories,
+    categoryCounts,
+    selectedCategories,
+    onToggleCategory: toggleCategory,
+    onSale,
+    onToggleOnSale: handleToggleOnSale,
+    newOnly,
+    onToggleNewOnly: handleToggleNewOnly,
+    compareOfficial,
+    onToggleCompareOfficial: handleToggleCompareOfficial,
+    tierKey,
+    tiers,
+    onTierChange: handleTierChange,
+    color,
+    onColorChange: handleColorChange,
+    collections: collectionOptions,
+    selectedCollection: collection,
+    onCollectionChange: handleCollectionChange,
+    hasActiveFilters,
+    onReset: handleReset,
+  };
+
+  const emptyTitle =
+    favoritesOnly && favoriteCount === 0
+      ? "No favorites yet"
+      : storefrontItems.length === 0
+        ? "No collectibles in the catalogue yet"
+        : "No collectibles match these filters";
+  const emptyCopy =
+    favoritesOnly && favoriteCount === 0
+      ? "Tap the heart on any collectible to keep it here for later."
+      : storefrontItems.length === 0
+        ? "Seed the database or trigger a sync to import real Discord collectibles, then reload this page."
+        : "Try a different search, category, color, price or theme — or reset everything back to the full catalog.";
 
   return (
     <div id="top" className="relative flex min-h-screen flex-col">
-      {/* Ambient New-Year particles — fixed behind the whole storefront */}
+      {/* Ambient particles — fixed behind the whole storefront */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
       >
-        <ParticleField maxParticles={104} className="opacity-80" />
+        <ParticleField maxParticles={104} className="opacity-70" />
       </div>
 
-      <SiteHeader syncLabel={syncLabel} syncTitle={syncTitle} />
+      <SiteRail
+        favoriteCount={favoriteCount}
+        favoritesOnly={favoritesOnly}
+        onToggleFavorites={handleToggleFavorites}
+        freshOnly={newOnly}
+        onShowFreshDrops={handleShowFreshDrops}
+      />
 
-      <main className="relative z-10 mx-auto w-full max-w-[1320px] flex-1 px-4 pb-4 sm:px-6">
-        <StorefrontHero
-          items={catalog}
-          totalCount={catalog.length}
-          collectionCount={collectionCount}
+      <div className="relative z-10 flex min-h-screen flex-1 flex-col lg:pl-16">
+        <SiteHeader
+          syncLabel={syncLabel}
+          syncTitle={syncTitle}
           query={query}
           onQueryChange={handleQueryChange}
-          lastSyncedAt={lastSync}
-          generatedAt={generatedAtState}
-          onJumpToCatalogue={scrollToCatalogue}
-          onOpenItem={handleOpen}
+          onSearchSubmit={handleSearchSubmit}
+          favoriteCount={favoriteCount}
+          favoritesOnly={favoritesOnly}
+          onToggleFavorites={handleToggleFavorites}
+          freshOnly={newOnly}
+          onShowFreshDrops={handleShowFreshDrops}
+          categories={visibleCategories}
+          selectedCategories={selectedCategories}
+          categoryCounts={categoryCounts}
+          totalCount={storefrontItems.length}
+          onSelectCategory={handleSelectCategory}
+          onResetFilters={handleReset}
         />
 
-        {/* Fresh drops rail */}
-        {freshRailItems.length > 0 && (
+        <main className="mx-auto w-full max-w-[1480px] flex-1 px-4 pb-6 sm:px-6 lg:px-8">
+          {/* Top controls + featured collection banner */}
           <section
-            id="fresh-drops"
-            aria-labelledby="fresh-drops-title"
-            className="mt-12 scroll-mt-24"
+            id="featured"
+            aria-label="Featured collections"
+            className="mt-5 scroll-mt-24"
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
+                  Decor Vault catalogue
+                </p>
+                <h1 className="mt-1 font-display text-[clamp(1.35rem,2.4vw,1.85rem)] font-extrabold tracking-[-0.03em] text-[#fbf8f0]">
+                  Discord Collectibles
+                </h1>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="relative flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.035] pl-3 pr-2 text-[12px] text-muted">
+                  <span className="whitespace-nowrap font-medium text-muted">
+                    Sort by
+                  </span>
+                  <span className="relative inline-flex h-full items-center">
+                    <select
+                      value={sort}
+                      onChange={handleSortChange}
+                      aria-label="Sort collectibles"
+                      className="h-full cursor-pointer appearance-none bg-transparent pr-6 text-[12.5px] font-semibold text-[#f3f0e8] outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                    >
+                      {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDownIcon
+                      className="pointer-events-none absolute right-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-subtle"
+                      aria-hidden="true"
+                    />
+                  </span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setFiltersOpen((value) => !value)}
+                  aria-pressed={filtersOpen}
+                  className={clsx(
+                    "hidden h-10 items-center gap-2 rounded-xl border px-3.5 text-[12.5px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 lg:inline-flex",
+                    filtersOpen
+                      ? "border-gold/45 bg-gold/[0.12] text-gold-bright"
+                      : "border-white/[0.08] bg-white/[0.035] text-[#d5dbea] hover:border-gold/35 hover:text-white",
+                  )}
+                >
+                  <SlidersIcon className="h-4 w-4" />
+                  {filtersOpen ? "Hide Filters" : "Show Filters"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMobileFiltersOpen(true)}
+                  className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.035] px-3.5 text-[12.5px] font-semibold text-[#d5dbea] transition hover:border-gold/35 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 lg:hidden"
+                >
+                  <SlidersIcon className="h-4 w-4 text-gold" />
+                  Filters
+                  {activeFilterCount > 0 && (
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1 text-[10.5px] font-extrabold tabular-nums text-[#1a1205]">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              <CollectionCarousel
+                items={storefrontItems}
+                onSelectCollection={handleCarouselCollection}
+              />
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11.5px] text-subtle">
+              <span
+                className="inline-flex items-center gap-1.5"
+                title={syncTitle}
+              >
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-discord-green opacity-60" />
+                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-discord-green" />
+                </span>
+                {syncTitle}
+              </span>
+            </div>
+          </section>
+
+          {/* Catalogue + right filter rail */}
+          <section
+            id="catalogue"
+            aria-labelledby="catalogue-title"
+            className="mt-6 scroll-mt-20"
+          >
+            <span
+              id="fresh-drops"
+              aria-hidden="true"
+              className="block scroll-mt-24"
+            />
+            <div
+              className={clsx(
+                "grid gap-6",
+                filtersOpen
+                  ? "lg:grid-cols-[minmax(0,1fr)_244px]"
+                  : "grid-cols-1",
+              )}
+            >
+              <div className="min-w-0">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h2
+                      id="catalogue-title"
+                      className="truncate font-display text-[16px] font-bold tracking-[-0.01em] text-[#fbf8f0]"
+                    >
+                      {catalogueHeading}
+                    </h2>
+                    <span
+                      className="shrink-0 rounded-full border border-gold/25 bg-gold/[0.07] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-gold-bright"
+                      aria-live="polite"
+                    >
+                      {visibleSummary}
+                    </span>
+                  </div>
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-semibold text-muted transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
+                    >
+                      <ResetIcon className="h-3.5 w-3.5" />
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+
+                {filteredItems.length > 0 ? (
+                  <>
+                    <div
+                      className={clsx(
+                        "grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2",
+                        filtersOpen
+                          ? "xl:grid-cols-3"
+                          : "xl:grid-cols-3 2xl:grid-cols-4",
+                      )}
+                    >
+                      {visibleItems.map((item) => (
+                        <CollectibleCard
+                          key={item.skuId}
+                          item={item}
+                          identity={identity}
+                          compareOfficial={compareOfficial}
+                          isFresh={freshSkus.has(item.skuId)}
+                          isFavorite={favoriteSet.has(item.skuId)}
+                          onToggleFavorite={toggleFavorite}
+                          onOpen={handleOpen}
+                        />
+                      ))}
+
+                      {loadingMore &&
+                        Array.from({ length: 3 }, (_, index) => (
+                          <FreshSkeleton key={`skeleton-${index}`} />
+                        ))}
+                    </div>
+
+                    {hasMore && (
+                      <div className="flex flex-col items-center gap-2 pb-4 pt-7">
+                        <button
+                          type="button"
+                          onClick={requestMore}
+                          disabled={loadingMore}
+                          className="inline-flex h-11 items-center gap-2 rounded-xl border border-gold/30 bg-gold/[0.08] px-6 text-[13px] font-bold text-gold-bright transition hover:border-gold/60 hover:bg-gold/[0.15] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+                        >
+                          {loadingMore
+                            ? "Loading more…"
+                            : `Load more collectibles · ${remaining.toLocaleString("en-US")} remaining`}
+                        </button>
+                        <span className="text-[11.5px] tabular-nums text-subtle">
+                          Showing{" "}
+                          {visibleItems.length.toLocaleString("en-US")} of{" "}
+                          {filteredItems.length.toLocaleString("en-US")}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="mt-2 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.1] bg-[#080d19]/70 px-6 py-16 text-center">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-gold/25 bg-gold/[0.07] text-gold">
+                      <SlidersIcon className="h-5 w-5" />
+                    </span>
+                    <h2 className="mt-4 font-display text-[17px] font-semibold tracking-[-0.01em] text-[#fbf8f0]">
+                      {emptyTitle}
+                    </h2>
+                    <p className="mt-1.5 max-w-[380px] text-[13px] leading-relaxed text-muted">
+                      {emptyCopy}
+                    </p>
+                    {storefrontItems.length > 0 && hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={handleReset}
+                        className="gold-button mt-5 inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+                      >
+                        <ResetIcon className="h-3.5 w-3.5" />
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {filtersOpen && (
+                <aside
+                  aria-label="Catalogue filters"
+                  className="hidden lg:block"
+                >
+                  <div className="nice-scrollbar sticky top-[84px] max-h-[calc(100vh-104px)] overflow-y-auto rounded-2xl border border-white/[0.07] bg-[#080d19]/72 p-4 backdrop-blur-md">
+                    <FilterPanel {...filterPanelProps} />
+                  </div>
+                </aside>
+              )}
+            </div>
+          </section>
+
+          {/* How it works */}
+          <section
+            id="how-it-works"
+            aria-labelledby="how-it-works-title"
+            className="mt-14 scroll-mt-24 border-t border-white/[0.07] pt-10"
           >
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
-                  <SparkleIcon className="h-3.5 w-3.5" />
-                  Just landed
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
+                  How it works
                 </p>
                 <h2
-                  id="fresh-drops-title"
-                  className="mt-1.5 font-display text-[24px] font-bold tracking-[-0.03em] text-[#fbf8f0]"
+                  id="how-it-works-title"
+                  className="mt-1.5 font-display text-[clamp(1.5rem,2.6vw,2rem)] font-bold tracking-[-0.035em] text-[#fbf8f0]"
                 >
-                  Fresh drops
+                  From checkout to profile in three steps
                 </h2>
-                <p className="mt-1 text-[12.5px] text-muted">
-                  Newest additions to the catalogue, pulled automatically from
-                  the collectibles feed.
-                </p>
               </div>
-              <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 py-1.5 text-[10.5px] font-semibold text-[#b9c1d4] sm:inline-flex">
-                <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-discord-green" />
-                Auto-refreshes every minute
-              </span>
-            </div>
-
-            <div className="no-scrollbar -mx-1 mt-5 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3">
-              {freshRailItems.map((item) => (
-                <FreshDropCard key={item.skuId} item={item} onOpen={handleOpen} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* Catalogue */}
-        <section
-          id="catalogue"
-          aria-labelledby="catalogue-title"
-          className="mt-12 scroll-mt-20"
-        >
-          <div className="flex flex-wrap items-end justify-between gap-3 border-t border-white/[0.07] pt-10">
-            <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
-                Shop all
-              </p>
-              <h2
-                id="catalogue-title"
-                className="mt-1.5 font-display text-[clamp(1.7rem,3vw,2.35rem)] font-bold tracking-[-0.035em] text-[#fbf8f0]"
+              <a
+                href="/help"
+                className="text-[12.5px] font-bold text-gold-bright underline-offset-4 transition hover:text-white hover:underline"
               >
-                All decorations
-              </h2>
-              <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-muted">
-                Avatar decorations, profile effects, nameplates, frames and
-                bundles — every preview plays automatically as you browse.
-              </p>
+                Read the Help Center →
+              </a>
             </div>
-            <span
-              className="shrink-0 rounded-full border border-gold/25 bg-gold/[0.07] px-3.5 py-1.5 text-[12px] font-semibold tabular-nums text-gold-bright"
-              aria-live="polite"
-            >
-              {visibleSummary}
-            </span>
-          </div>
 
-          {/* Filter toolbar */}
-          <div className="glass-bar sticky top-[68px] z-30 mt-5 rounded-2xl p-3 shadow-[0_20px_44px_-30px_rgba(0,0,0,0.95)]">
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="relative block min-w-[190px] flex-1">
-                <span className="sr-only">Search collectibles</span>
-                <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gold/75" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => handleQueryChange(event.target.value)}
-                  placeholder="Search collectibles — name or SKU"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="h-10 w-full rounded-xl border border-white/[0.09] bg-[#080d19] pl-10 pr-9 text-[13px] text-[#fbf8f0] outline-none transition placeholder:text-subtle focus:border-gold/60 focus:ring-2 focus:ring-gold/15"
-                />
-                {query.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => handleQueryChange("")}
-                    aria-label="Clear search"
-                    className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted transition hover:bg-white/[0.07] hover:text-white"
-                  >
-                    <CloseIcon className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </label>
-
-              <label className="relative block w-[calc(50%-0.25rem)] sm:w-[138px]">
-                <span className="sr-only">Filter by price</span>
-                <select
-                  value={tierKey ?? "ALL"}
-                  onChange={handleTierChange}
-                  className={SELECT_CLASS}
-                >
-                  <option value="ALL">All prices</option>
-                  {tiers.map((option) => (
-                    <option key={option.key} value={option.key}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-              </label>
-
-              <label className="relative block w-[calc(50%-0.25rem)] sm:w-[158px]">
-                <span className="sr-only">Sort collectibles</span>
-                <select
-                  value={sort}
-                  onChange={handleSortChange}
-                  className={SELECT_CLASS}
-                >
-                  {SORT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownIcon className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
-              </label>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={compareOfficial}
-                onClick={() => setCompareOfficial((value) => !value)}
-                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-transparent px-2 text-[12.5px] font-semibold text-[#cdd3e3] transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-              >
-                <span
-                  className={clsx(
-                    "relative h-[18px] w-[31px] shrink-0 rounded-full transition-colors",
-                    compareOfficial ? "bg-gold" : "bg-[#2a3550]",
-                  )}
+            <ol className="mt-8 grid gap-4 md:grid-cols-3">
+              {[
+                {
+                  step: "01",
+                  title: "Pick your deco",
+                  copy: "Browse real previews of every collectible type, stack them on a live Discord-style profile, and check the saving against Discord's price.",
+                },
+                {
+                  step: "02",
+                  title: "Pay with Litecoin",
+                  copy: "Enter your email and lock a USD quote. Send the exact LTC amount to the address shown — the order page tracks confirmations live.",
+                },
+                {
+                  step: "03",
+                  title: "Claim your gift",
+                  copy: "Once confirmed, we buy the collectible as a Discord gift and show the gift link on your order page and by email. Open it in Discord to claim.",
+                },
+              ].map((item) => (
+                <li
+                  key={item.step}
+                  className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[#080d19]/60 p-6 transition-colors duration-300 hover:border-gold/30"
                 >
                   <span
-                    className={clsx(
-                      "absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full bg-white shadow-sm transition-all",
-                      compareOfficial ? "left-[14px]" : "left-[2px]",
-                    )}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gold/10 blur-2xl transition-opacity duration-300 group-hover:bg-gold/20"
                   />
-                </span>
-                Compare official
-              </button>
-
-              {isNonDefaultView && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-[12.5px] font-semibold text-muted transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-                >
-                  <ResetIcon className="h-3.5 w-3.5" />
-                  Reset
-                </button>
-              )}
-            </div>
-
-            <div className="no-scrollbar -mx-1 mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-white/[0.07] px-1 pt-3">
-              {SHOP_TABS.map((tab) => {
-                const active = tab.id === activeTab;
-                const count = counts[tab.id] ?? 0;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => handleTabChange(tab.id)}
-                    aria-pressed={active}
-                    className={clsx(
-                      CHIP_CLASS,
-                      active
-                        ? "gold-button border-transparent font-bold"
-                        : "border-white/[0.09] bg-white/[0.03] text-[#bcc3d4] hover:border-gold/30 hover:bg-white/[0.055] hover:text-white",
-                    )}
-                  >
-                    {tab.label}
-                    <span
-                      className={clsx(
-                        "rounded-full px-1.5 py-px text-[10px] font-bold tabular-nums",
-                        active
-                          ? "bg-black/15 text-[#2a1d07]"
-                          : "bg-white/[0.06] text-muted",
-                      )}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Live previews — first batch renders at once; more mount on request */}
-          {filteredItems.length > 0 ? (
-            <>
-              <div className="mt-5 columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
-                {visibleItems.map((item) => (
-                  <div key={item.skuId} className="mb-7 break-inside-avoid">
-                    <CollectibleCard
-                      item={item}
-                      identity={identity}
-                      compareOfficial={compareOfficial}
-                      onAvatarModeChange={handleCardAvatarModeChange}
-                      onOpen={handleOpen}
-                      isFresh={freshSkus.has(item.skuId)}
-                    />
-                  </div>
-                ))}
-
-                {loadingMore &&
-                  Array.from({ length: 4 }, (_, index) => (
-                    <div
-                      key={`skeleton-${index}`}
-                      aria-hidden="true"
-                      className="mb-7 break-inside-avoid"
-                    >
-                      <div className="skeleton h-[228px] w-full rounded-[20px]" />
-                      <div className="space-y-2 px-1 pt-3">
-                        <div className="skeleton h-3.5 w-3/4 rounded-full" />
-                        <div className="skeleton h-2.5 w-1/2 rounded-full" />
-                        <div className="skeleton h-4 w-16 rounded-full" />
-                      </div>
-                    </div>
-                  ))}
-              </div>
-
-              {hasMore && (
-                <div className="flex flex-col items-center gap-2 pb-6 pt-1">
-                  <button
-                    type="button"
-                    onClick={requestMore}
-                    disabled={loadingMore}
-                    className="inline-flex h-11 items-center gap-2 rounded-xl border border-gold/30 bg-gold/[0.08] px-6 text-[13px] font-bold text-gold-bright transition hover:border-gold/60 hover:bg-gold/[0.15] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-                  >
-                    {loadingMore
-                      ? "Loading more…"
-                      : `Load more collectibles · ${remaining.toLocaleString("en-US")} remaining`}
-                  </button>
-                  <span className="text-[11.5px] tabular-nums text-subtle">
-                    Showing {visibleItems.length.toLocaleString("en-US")} of{" "}
-                    {filteredItems.length.toLocaleString("en-US")}
+                  <span className="gold-text-gradient font-serif text-[42px] italic leading-none">
+                    {item.step}
                   </span>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/[0.1] bg-[#080d19]/70 px-6 py-16 text-center">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-gold/25 bg-gold/[0.07] text-gold">
-                <SlidersIcon className="h-5 w-5" />
-              </span>
-              <h2 className="mt-4 font-display text-[17px] font-semibold tracking-[-0.01em] text-[#fbf8f0]">
-                {catalog.length === 0
-                  ? "No collectibles in the catalog yet"
-                  : "No collectibles match these filters"}
+                  <h3 className="mt-4 text-[15px] font-bold text-[#fbf8f0]">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
+                    {item.copy}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </main>
+
+        <SiteFooter />
+      </div>
+
+      {/* Mobile filter drawer */}
+      {mobileFiltersOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <button
+            type="button"
+            aria-label="Close filters"
+            onClick={() => setMobileFiltersOpen(false)}
+            className="absolute inset-0 animate-backdrop-in cursor-default bg-black/65 backdrop-blur-sm"
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Catalogue filters"
+            className="absolute inset-y-0 right-0 flex w-[min(340px,90vw)] animate-drawer-in flex-col border-l border-white/[0.08] bg-[#080d19] shadow-drawer"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.07] px-4 py-3.5">
+              <h2 className="font-display text-[13px] font-bold text-[#fbf8f0]">
+                Filters
               </h2>
-              <p className="mt-1.5 max-w-[380px] text-[13px] leading-relaxed text-muted">
-                {catalog.length === 0
-                  ? "Seed the database or trigger a sync to import real Discord collectibles, then reload this page."
-                  : "Try a different search, price, or category — or reset everything back to the full catalog."}
-              </p>
-              {catalog.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="gold-button mt-5 inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
-                >
-                  <ResetIcon className="h-3.5 w-3.5" />
-                  Reset filters
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-
-        {/* How it works */}
-        <section
-          id="how-it-works"
-          aria-labelledby="how-it-works-title"
-          className="mt-14 scroll-mt-24 border-t border-white/[0.07] pt-10"
-        >
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
-                How it works
-              </p>
-              <h2
-                id="how-it-works-title"
-                className="mt-1.5 font-display text-[clamp(1.5rem,2.6vw,2rem)] font-bold tracking-[-0.035em] text-[#fbf8f0]"
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                aria-label="Close filters"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
               >
-                From checkout to profile in three steps
-              </h2>
+                <CloseIcon className="h-4 w-4" />
+              </button>
             </div>
-            <a
-              href="/help"
-              className="text-[12.5px] font-bold text-gold-bright underline-offset-4 transition hover:text-white hover:underline"
-            >
-              Read the Help Center →
-            </a>
-          </div>
-
-          <ol className="mt-8 grid gap-4 md:grid-cols-3">
-            {[
-              {
-                step: "01",
-                title: "Pick your deco",
-                copy: "Browse real previews of every collectible type, stack them on a live Discord-style profile, and check the saving against Discord's price.",
-              },
-              {
-                step: "02",
-                title: "Pay with Litecoin",
-                copy: "Enter your email and lock a USD quote. Send the exact LTC amount to the address shown — the order page tracks confirmations live.",
-              },
-              {
-                step: "03",
-                title: "Claim your gift",
-                copy: "Once confirmed, we buy the collectible as a Discord gift and show the gift link on your order page and by email. Open it in Discord to claim.",
-              },
-            ].map((item) => (
-              <li
-                key={item.step}
-                className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[#080d19]/60 p-6 transition-colors duration-300 hover:border-gold/30"
+            <div className="nice-scrollbar min-h-0 flex-1 overflow-y-auto p-4">
+              <FilterPanel {...filterPanelProps} />
+            </div>
+            <div className="shrink-0 border-t border-white/[0.07] p-4">
+              <button
+                type="button"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="gold-button inline-flex h-11 w-full items-center justify-center rounded-xl text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080d19]"
               >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-gold/10 blur-2xl transition-opacity duration-300 group-hover:bg-gold/20"
-                />
-                <span className="gold-text-gradient font-serif text-[42px] italic leading-none">
-                  {item.step}
-                </span>
-                <h3 className="mt-4 text-[15px] font-bold text-[#fbf8f0]">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-                  {item.copy}
-                </p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      </main>
-
-      <SiteFooter />
+                Show {filteredItems.length.toLocaleString("en-US")} results
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       {liveNotice && (
         <div
@@ -894,14 +1102,12 @@ export function ShopExperience({
         <InspectorDrawer
           key={selectedItem.skuId}
           item={selectedItem}
-          items={catalog}
           identity={identity}
           stack={stack}
           context={context}
           playing={playing}
           onClose={handleCloseInspector}
           onIdentityChange={handleIdentityChange}
-          onStackChange={handleStackChange}
           onContextChange={handleContextChange}
           onPlayingChange={handlePlayingChange}
           onBuy={handleBuy}

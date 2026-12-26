@@ -2,71 +2,42 @@
 
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import clsx from "clsx";
-import { CATEGORY_META } from "@/lib/constants";
 import {
   applyItemToStack,
   avatarFromIdentity,
   emptyProfileStack,
   pieceFromShopItem,
-  type AvatarMode,
   type ProfileIdentity,
   type ProfileStack,
 } from "@/lib/preview";
 import type { ShopItemDTO } from "@/lib/types";
 import { AvatarBadge } from "./AvatarBadge";
 import { EffectProfileCard } from "./EffectProfileCard";
+import { FrameProfilePreview } from "./FrameProfilePreview";
 import { NameplateMemberList } from "./NameplateMemberList";
 import { BundlePills, ProfilePopout } from "./ProfilePopout";
+import { HeartIcon } from "./icons";
 import { useInView } from "./useInView";
 
 interface CollectibleCardProps {
   item: ShopItemDTO;
   identity: ProfileIdentity;
   compareOfficial: boolean;
-  onAvatarModeChange: (mode: AvatarMode) => void;
   onOpen: (item: ShopItemDTO) => void;
   /** Highlights a card that arrived through live auto-fetch. */
   isFresh?: boolean;
+  isFavorite?: boolean;
+  onToggleFavorite?: (skuId: string) => void;
 }
-
-const AVATAR_SWATCHES: readonly {
-  mode: AvatarMode;
-  color?: string;
-  label: string;
-  title: string;
-}[] = [
-  {
-    mode: "dark",
-    color: "#1E1F22",
-    label: "Test with dark placeholder avatar",
-    title: "Dark avatar",
-  },
-  {
-    mode: "ash",
-    color: "#4E5058",
-    label: "Test with ash placeholder avatar",
-    title: "Ash avatar",
-  },
-  {
-    mode: "light",
-    color: "#DBDEE1",
-    label: "Test with light placeholder avatar",
-    title: "Light avatar",
-  },
-  {
-    mode: "custom",
-    label: "Test with your custom avatar — upload one in the live preview",
-    title: "Custom avatar",
-  },
-];
 
 export function CollectibleCard({
   item,
   identity,
   compareOfficial,
-  onAvatarModeChange,
   onOpen,
   isFresh = false,
+  isFavorite = false,
+  onToggleFavorite,
 }: CollectibleCardProps) {
   const [hovered, setHovered] = useState(false);
   const { ref: cardRef, inView } = useInView<HTMLElement>();
@@ -87,6 +58,8 @@ export function CollectibleCard({
     () => ({ ...emptyProfileStack(), frame: pieceFromShopItem(item) }),
     [item],
   );
+  const bundleFrame = bundleStack.frame?.frame ?? null;
+  const bundleEffect = bundleStack.effect?.assetUrl ? bundleStack.effect : null;
 
   const showOfficialStrike =
     compareOfficial &&
@@ -102,94 +75,33 @@ export function CollectibleCard({
       ? Math.round((1 - item.price.amountCents / item.price.officialCents) * 100)
       : 0;
 
-  const categoryTag = CATEGORY_META[item.category].shortLabel;
-  const accentGlow = `radial-gradient(95% 62% at 50% 0%, ${item.accentColor}30 0%, transparent 72%), linear-gradient(170deg, #101829 0%, #080d19 100%)`;
+  const accentGlow = `radial-gradient(95% 70% at 50% 18%, ${item.accentColor}33 0%, transparent 72%), linear-gradient(170deg, #101829 0%, #080d19 100%)`;
 
   let preview: ReactNode;
   switch (item.category) {
     case "AVATAR_DECORATION":
       preview = (
-        <div
-          className="relative flex min-h-[224px] items-center justify-center px-4 pb-6 pt-14"
-          style={{
-            background: `radial-gradient(78% 76% at 50% 48%, ${item.accentColor}3d 0%, transparent 70%), linear-gradient(160deg, #111a2e 0%, #0a0f1d 100%)`,
-          }}
-        >
+        <div className="relative flex h-full w-full items-center justify-center px-4">
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-8 top-1/2 h-24 -translate-y-1/2 rounded-full opacity-35 blur-3xl"
+            className="pointer-events-none absolute left-1/2 top-1/2 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-30 blur-3xl"
             style={{ background: item.accentColor }}
           />
           <AvatarBadge
             avatar={avatar}
             decoration={pieceFromShopItem(item)}
             playing={animating}
-            className="relative h-[112px] w-[112px]"
+            className="relative h-[132px] w-[132px]"
             ringClassName="ring-[3px] ring-[#0b1222]"
           />
-
-          <div
-            role="group"
-            aria-label="Test avatar placeholder"
-            className="pointer-events-auto absolute bottom-3 right-3 z-30 inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#070b16]/82 p-1 backdrop-blur-md"
-          >
-            {AVATAR_SWATCHES.map((swatch) => {
-              const selected = identity.avatarMode === swatch.mode;
-              return (
-                <button
-                  key={swatch.mode}
-                  type="button"
-                  onClick={() => onAvatarModeChange(swatch.mode)}
-                  aria-pressed={selected}
-                  aria-label={swatch.label}
-                  title={swatch.title}
-                  className={clsx(
-                    "flex h-6 w-6 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-1 focus-visible:ring-offset-[#070b16]",
-                    selected
-                      ? "ring-2 ring-gold ring-offset-2 ring-offset-[#070b16]"
-                      : "hover:bg-white/[0.08]",
-                  )}
-                >
-                  {swatch.mode === "custom" ? (
-                    identity.customAvatarUrl ? (
-                      <img
-                        src={identity.customAvatarUrl}
-                        alt=""
-                        draggable={false}
-                        className="h-3.5 w-3.5 rounded-full border border-white/15 object-cover"
-                      />
-                    ) : (
-                      <span
-                        className="block h-3.5 w-3.5 rounded-full border border-white/15"
-                        style={{
-                          background:
-                            "conic-gradient(from 210deg, #f2c66d, #f1a9b8, #ffe1a6, #f2c66d)",
-                        }}
-                        aria-hidden="true"
-                      />
-                    )
-                  ) : (
-                    <span
-                      className="block h-3.5 w-3.5 rounded-full border border-white/15"
-                      style={{ backgroundColor: swatch.color }}
-                      aria-hidden="true"
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
         </div>
       );
       break;
 
     case "PROFILE_EFFECT":
       preview = (
-        <div
-          className="flex items-center justify-center px-4 py-5"
-          style={{ background: accentGlow }}
-        >
-          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.02]">
+        <div className="flex h-full w-full items-center justify-center px-4">
+          <div className="w-[140px] transition-transform duration-500 group-hover:scale-[1.03]">
             <EffectProfileCard
               item={item}
               identity={identity}
@@ -202,11 +114,8 @@ export function CollectibleCard({
 
     case "NAMEPLATE":
       preview = (
-        <div
-          className="flex items-center justify-center px-4 py-6"
-          style={{ background: accentGlow }}
-        >
-          <div className="mx-auto w-full max-w-[350px] transition-transform duration-500 group-hover:scale-[1.03]">
+        <div className="flex h-full w-full items-center justify-center px-4">
+          <div className="mx-auto w-full max-w-[286px] transition-transform duration-500 group-hover:scale-[1.03]">
             <NameplateMemberList
               item={item}
               identity={identity}
@@ -218,12 +127,20 @@ export function CollectibleCard({
       break;
 
     case "PROFILE_FRAME":
-      preview = (
-        <div
-          className="flex items-center justify-center px-4 py-5"
-          style={{ background: accentGlow }}
-        >
-          <div className="mx-auto w-full max-w-[320px] transition-transform duration-500 group-hover:scale-[1.025]">
+      preview = item.frame ? (
+        <div className="flex h-full w-full items-center justify-center px-4">
+          <div className="w-[150px] transition-transform duration-500 group-hover:scale-[1.03]">
+            <FrameProfilePreview
+              frame={item.frame}
+              identity={identity}
+              playing={animating}
+              accentColor={item.accentColor}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="flex h-full w-full items-center justify-center px-4">
+          <div className="mx-auto w-full max-w-[290px]">
             <ProfilePopout
               identity={identity}
               stack={frameStack}
@@ -238,12 +155,10 @@ export function CollectibleCard({
 
     case "BANNER":
       preview = (
-        <div
-          className="flex items-center justify-center px-4 py-5"
-          style={{ background: accentGlow }}
-        >
-          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.025]">
+        <div className="flex h-full w-full items-center justify-center px-4">
+          <div className="mx-auto w-full max-w-[286px] transition-transform duration-500 group-hover:scale-[1.025]">
             <ProfilePopout
+              identity={identity}
               stack={bannerStack}
               playing={animating}
               context="main"
@@ -256,22 +171,36 @@ export function CollectibleCard({
 
     case "BUNDLE":
     default:
-      preview = (
-        <div
-          className="flex items-center justify-center px-4 py-5"
-          style={{ background: accentGlow }}
-        >
-          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.02]">
-            <ProfilePopout
-              stack={bundleStack}
-              playing={animating}
-              context="server"
-              accentColor={item.accentColor}
-            />
-            <BundlePills pieces={item.bundleItems} />
+      preview =
+        bundleFrame && bundleEffect ? (
+          <div className="flex h-full w-full items-center justify-center px-4">
+            <div className="w-[150px] transition-transform duration-500 group-hover:scale-[1.03]">
+              <FrameProfilePreview
+                frame={bundleFrame}
+                banner={bundleStack.banner}
+                decoration={bundleStack.decoration}
+                effect={bundleEffect}
+                nameplate={bundleStack.nameplate}
+                identity={identity}
+                playing={animating}
+                accentColor={item.accentColor}
+              />
+            </div>
           </div>
-        </div>
-      );
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center px-3">
+            <div className="w-full max-w-[280px] transition-transform duration-500 group-hover:scale-[1.02]">
+              <ProfilePopout
+                identity={identity}
+                stack={bundleStack}
+                playing={animating}
+                context="server"
+                accentColor={item.accentColor}
+              />
+              <BundlePills pieces={item.bundleItems} />
+            </div>
+          </div>
+        );
       break;
   }
 
@@ -281,7 +210,7 @@ export function CollectibleCard({
       className="group relative"
       style={
         {
-          "--card-glow": `${item.accentColor}aa`,
+          "--card-glow": `${item.accentColor}88`,
         } as CSSProperties
       }
       aria-labelledby={`card-title-${item.skuId}`}
@@ -290,78 +219,88 @@ export function CollectibleCard({
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
     >
-      {/* Full-card click target sits below the live preview layer. */}
+      {/* Full-card click target sits below the preview layer. */}
       <button
         type="button"
         onClick={() => onOpen(item)}
         aria-label={`Open live preview for ${item.name}`}
-        className="absolute inset-0 z-10 cursor-pointer rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+        className="absolute inset-0 z-10 cursor-pointer rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
       />
 
       {/* Media tile */}
       <div
         className={clsx(
-          "relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#0b1120] transition-[transform,border-color,box-shadow] duration-300 group-hover:-translate-y-1.5 group-hover:border-gold/45 group-hover:shadow-[0_30px_62px_-32px_var(--card-glow),0_22px_46px_-30px_rgba(242,198,109,0.4)]",
+          "relative overflow-hidden rounded-[18px] border border-white/[0.07] bg-[#0a1020] transition-[transform,border-color,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:border-gold/40 group-hover:shadow-[0_26px_54px_-30px_var(--card-glow),0_20px_42px_-28px_rgba(242,198,109,0.35)]",
           isFresh && "animate-glow-ring border-gold/70",
         )}
+        style={{ backgroundImage: accentGlow }}
       >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 z-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-          style={{
-            background: `radial-gradient(120% 80% at 50% 0%, ${item.accentColor}26 0%, transparent 62%)`,
-          }}
-        />
-
-        <div className="card-media-stage pointer-events-none relative z-20 select-none">
+        <div className="card-media-stage pointer-events-none relative z-20 h-[300px] w-full select-none">
           {preview}
           <span aria-hidden="true" className="card-sheen" />
         </div>
 
-        {/* Badges */}
-        <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            {item.isNew && (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-b from-[#ffe5ae] to-[#dfa948] px-2 py-[3px] text-[9px] font-extrabold uppercase leading-none tracking-[0.09em] text-[#1a1205] shadow-[0_4px_14px_-2px_rgba(242,198,109,0.75)]">
-                New
-              </span>
+        {item.isNew && (
+          <span className="pointer-events-none absolute left-2.5 top-2.5 z-30 inline-flex items-center rounded-full bg-gradient-to-b from-[#ffe5ae] to-[#dfa948] px-2 py-[3px] text-[9px] font-extrabold uppercase leading-none tracking-[0.09em] text-[#1a1205] shadow-[0_4px_14px_-2px_rgba(242,198,109,0.75)]">
+            New
+          </span>
+        )}
+
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleFavorite(item.skuId);
+            }}
+            aria-label={
+              isFavorite
+                ? `Remove ${item.name} from favorites`
+                : `Add ${item.name} to favorites`
+            }
+            aria-pressed={isFavorite}
+            title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+            className={clsx(
+              "absolute right-2.5 top-2.5 z-30 flex h-8 w-8 items-center justify-center rounded-full border backdrop-blur-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70",
+              isFavorite
+                ? "border-gold/50 bg-gold/[0.18] text-gold-bright"
+                : "border-white/[0.1] bg-[#060a14]/70 text-[#c5ccdd] hover:border-gold/45 hover:text-gold-bright",
             )}
-            <span className="inline-flex min-w-0 items-center truncate rounded-full border border-white/[0.08] bg-[#060a14]/78 px-2 py-[3px] text-[9px] font-bold uppercase leading-none tracking-[0.1em] text-[#e4e8f2] backdrop-blur-md">
-              {categoryTag}
-            </span>
-          </div>
-          {savingsPct > 0 && (
-            <span className="inline-flex shrink-0 items-center rounded-full border border-[#4ade80]/30 bg-[#08231a]/88 px-2 py-[3px] text-[10px] font-bold leading-none tracking-[0.01em] text-[#6ef2b5] backdrop-blur-md">
-              -{savingsPct}%
-            </span>
-          )}
-        </div>
+          >
+            <HeartIcon filled={isFavorite} className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      {/* Info underneath the tile, mirroring the media-card layout */}
-      <div className="relative px-1 pb-1 pt-3">
+      {/* Info underneath the tile */}
+      <div className="relative px-1 pb-1 pt-2.5">
         <h3
           id={`card-title-${item.skuId}`}
           title={item.name}
-          className="truncate text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-[#f7f2e6] transition-colors duration-200 group-hover:text-white"
+          className="truncate text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-[#f7f2e6] transition-colors duration-200 group-hover:text-white"
         >
           {item.name}
         </h3>
-        <p className="mt-0.5 truncate text-[11.5px] text-subtle">
+        <p className="mt-0.5 truncate text-[11px] text-subtle">
           {item.categoryLabel}
           <span className="mx-1.5 text-white/20">·</span>
           {item.collection}
         </p>
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="font-display text-[18px] font-bold leading-6 tracking-[-0.02em] tabular-nums text-gold-bright">
+        <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-display text-[16px] font-bold leading-6 tracking-[-0.02em] tabular-nums text-gold-bright">
             {item.price.display}
           </span>
           {showOfficialStrike && (
             <span
-              className="text-[12px] leading-none tabular-nums text-muted line-through decoration-[#667089]"
+              className="text-[11.5px] leading-none tabular-nums text-muted line-through decoration-[#667089]"
               title={`Official Discord price: ${item.price.officialDisplay}`}
             >
               {item.price.officialDisplay}
+            </span>
+          )}
+          {savingsPct > 0 && (
+            <span className="text-[11.5px] font-bold leading-none tabular-nums text-[#6ef2b5]">
+              (-{savingsPct}%)
             </span>
           )}
         </div>

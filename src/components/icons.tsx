@@ -183,6 +183,54 @@ export function SparkleIcon(props: IconProps) {
   );
 }
 
+export function HeartIcon({
+  filled = false,
+  ...props
+}: IconProps & { filled?: boolean }) {
+  return (
+    <IconBase {...props}>
+      <path
+        d="M12 20.5S4.5 16 4.5 10.1A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 7.5 2.8C19.5 16 12 20.5 12 20.5Z"
+        fill={filled ? "currentColor" : "none"}
+      />
+    </IconBase>
+  );
+}
+
+export function FlameIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 3.5c.9 2.9 4.7 4.6 4.7 9.2A4.8 4.8 0 0 1 12 17.5a4.8 4.8 0 0 1-4.7-4.8c0-2 .9-3.6 2.2-4.8.2 1.5.9 2.4 1.8 2.8-.2-2.5.2-5 0-7.2Z" />
+      <path d="M12 20.5c-2.6 0-4.6-2-4.6-4.5 0-1.6.8-2.8 2-3.7.2 1.2.9 1.9 1.7 2.2.6.2.9 1 .9 1.9 0 .9.7 1.4 1.4 1.4.9 0 1.6-.7 2.2-1.9 1 1 1.5 2 1.5 3.1 0 2.5-2.1 4.5-5.1 4.5Z" />
+    </IconBase>
+  );
+}
+
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m15 6-6 6 6 6" />
+    </IconBase>
+  );
+}
+
+export function ChevronRightIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="m9 6 6 6-6 6" />
+    </IconBase>
+  );
+}
+
+export function CompassIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" />
+    </IconBase>
+  );
+}
+
 export function ChatIcon(props: IconProps) {
   return (
     <IconBase {...props}>
