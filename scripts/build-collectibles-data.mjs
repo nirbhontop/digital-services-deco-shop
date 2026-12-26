@@ -145,33 +145,32 @@ const PALETTE_LABEL = {
 };
 
 // Our own price map, keyed by official USD cents (never used for orb-only or $0).
-// Operator price list: 4.99→1.35, 5.99→1.65, 6.99→1.90, 7.99→2.30, 8.99→2.70,
-// 9.99→3.00, 11.99→3.50, 12.99→3.60, 15.99→4.10, 16.99→4.70, 17.99→5.20,
-// 23.99→7.80, 28.99→11.00. Tiers not listed are linearly interpolated between
-// the nearest anchors (below 4.99 extrapolated from the first two).
+// Operator price list updated 2026-12-26: 5.99→1.30, 7.99→1.65, 8.99→1.85,
+// 9.99→2.20, 10.99→2.65, 15.99→3.60, 19.99→4.10, 28.99→7.80, 37.99→11.00.
+// Unlisted tiers keep their existing mapping.
 const PRICE_RULES = {
   399: 105,
   499: 135,
-  599: 165,
+  599: 130,
   699: 190,
-  799: 230,
-  899: 270,
-  999: 300,
-  1099: 325,
+  799: 165,
+  899: 185,
+  999: 220,
+  1099: 265,
   1199: 350,
   1299: 360,
   1499: 395,
-  1599: 410,
+  1599: 360,
   1699: 470,
   1799: 520,
-  1999: 625,
+  1999: 410,
   2099: 675,
   2399: 780,
   2699: 995,
-  2899: 1100,
+  2899: 780,
   3099: 1205,
   3499: 1420,
-  3799: 1580,
+  3799: 1100,
 };
 
 // One per-item override and one hidden item so those admin paths stay exercised.

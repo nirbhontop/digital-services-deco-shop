@@ -89,7 +89,7 @@ underneath it.
 
 - Precedence: **per-item override (`customPriceOverrideCents`) → tier price
   rule (`PriceRule` for the item's official USD price) → official Discord price**.
-- 22 seeded tier rules (`scripts/build-collectibles-data.mjs` + `prisma/data/collectibles.json` + `PriceRule` table) and seeded overrides are intact (e.g. Doctor Doom override `$4.25`, Aurora Winter Fox `$0.00`, hidden Chococat). Current tier grid: `$3.99→$1.05`, `$4.99→$1.35`, `$5.99→$1.65`, `$6.99→$1.90`, `$7.99→$2.30`, `$8.99→$2.70`, `$9.99→$3.00`, `$10.99→$3.25`, `$11.99→$3.50`, `$12.99→$3.60`, `$14.99→$3.95`, `$15.99→$4.10`, `$16.99→$4.70`, `$17.99→$5.20`, `$19.99→$6.25`, `$20.99→$6.75`, `$23.99→$7.80`, `$26.99→$9.95`, `$28.99→$11.00`, `$30.99→$12.05`, `$34.99→$14.20`, `$37.99→$15.80`.
+- 22 seeded tier rules (`scripts/build-collectibles-data.mjs` + `prisma/data/collectibles.json` + `PriceRule` table) and seeded overrides are intact (e.g. Doctor Doom override `$4.25`, Aurora Winter Fox `$0.00`, hidden Chococat). Current tier grid: `$3.99→$1.05`, `$4.99→$1.35`, `$5.99→$1.30`, `$6.99→$1.90`, `$7.99→$1.65`, `$8.99→$1.85`, `$9.99→$2.20`, `$10.99→$2.65`, `$11.99→$3.50`, `$12.99→$3.60`, `$14.99→$3.95`, `$15.99→$3.60`, `$16.99→$4.70`, `$17.99→$5.20`, `$19.99→$4.10`, `$20.99→$6.75`, `$23.99→$7.80`, `$26.99→$9.95`, `$28.99→$7.80`, `$30.99→$12.05`, `$34.99→$14.20`, `$37.99→$11.00`.
 - Orbs-only and `$0.00` collectibles are not LTC-purchasable until an operator
   sets a positive USD price override.
 - Prices can be edited from the operator **Pricing** console (`/admin/pricing`)
