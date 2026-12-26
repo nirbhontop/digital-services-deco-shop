@@ -4,6 +4,7 @@ import {
   generateSandboxLtcAddress,
   satsToLtc,
 } from "../ltc";
+import type { PaymentAsset, PaymentNetwork } from "./assets";
 import type {
   CreateDepositAddressInput,
   CreateQuoteInput,
@@ -21,7 +22,7 @@ import type {
  *   through the sandbox helper on the order page.
  */
 export class MockPaymentProvider implements PaymentProvider {
-  readonly name = "mock";
+  readonly name = "mock" as const;
   readonly mode = "sandbox" as const;
   private readonly rateUsdPerLtc: string;
 
@@ -29,7 +30,19 @@ export class MockPaymentProvider implements PaymentProvider {
     this.rateUsdPerLtc = Number(env.MOCK_LTC_USD_RATE).toFixed(2);
   }
 
+  supports(asset: string, network: string): boolean {
+    return asset.toUpperCase() === "LTC" && network.toUpperCase() === "LTC";
+  }
+
   async createQuote(input: CreateQuoteInput): Promise<PaymentQuote> {
+    const asset: PaymentAsset = "LTC";
+    const network: PaymentNetwork = "LTC";
+    if (
+      (input.asset && input.asset !== asset) ||
+      (input.network && input.network !== network)
+    ) {
+      throw new Error("MockPaymentProvider only supports LTC/LTC");
+    }
     const sats = computeExpectedLtcSats(input.usdCents, this.rateUsdPerLtc);
     const start = input.now ?? new Date();
     return {
@@ -37,6 +50,9 @@ export class MockPaymentProvider implements PaymentProvider {
       ltcAmount: satsToLtc(sats),
       rateUsdPerLtc: this.rateUsdPerLtc,
       expiresAt: new Date(start.getTime() + input.ttlMinutes * 60_000),
+      provider: "mock",
+      asset,
+      network,
     };
   }
 

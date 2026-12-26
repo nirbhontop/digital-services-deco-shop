@@ -1,0 +1,30 @@
+# Cloudflare Tunnel ingress template — custom domain to local Next.js.
+# Copy to C:\Users\<you>\.cloudflared\config.yml or deploy/cloudflared/config.yml
+# Replace the UUID, credentials path and hostname. No inbound ports are opened.
+#
+# Setup:
+#   cloudflared tunnel login
+#   cloudflared tunnel create decor-vault
+#   cloudflared tunnel route dns decor-vault shop.example.com
+#   cloudflared tunnel run --config config.yml decor-vault
+
+tunnel: REPLACE-WITH-TUNNEL-UUID
+credentials-file: C:\Users\Administrator\.cloudflared\REPLACE-WITH-TUNNEL-UUID.json
+
+# Optional: keep tunnel origin cert/config for service installs
+# origincert: C:\Users\Administrator\.cloudflared\cert.pem
+
+ingress:
+  - hostname: shop.example.com
+    service: http://127.0.0.1:3000
+    originRequest:
+      connectTimeout: 10s
+      noTLSVerify: false
+      # Preserve visitor IP/proto headers for logs and callbacks.
+      httpHostHeader: shop.example.com
+  # Optional staging/dev hostname pointing at a local dev server (npm run dev).
+  - hostname: dev.shop.example.com
+    service: http://127.0.0.1:3000
+    originRequest:
+      connectTimeout: 10s
+  - service: http_status:404

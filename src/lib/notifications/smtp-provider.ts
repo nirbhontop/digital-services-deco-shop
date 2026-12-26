@@ -12,6 +12,29 @@ function fromHeader(env: AppEnv): string {
   return from;
 }
 
+function orderAsset(order: OrderNotificationContext): string {
+  return (order.paymentAsset ?? "LTC").toUpperCase();
+}
+
+function orderNetwork(order: OrderNotificationContext): string {
+  return (order.paymentNetwork ?? orderAsset(order)).toUpperCase();
+}
+
+function assetDisplay(order: OrderNotificationContext): string {
+  const asset = orderAsset(order);
+  return asset === "USDT" ? `USDT (${orderNetwork(order)})` : asset;
+}
+
+function assetLabel(asset: string): string {
+  switch (asset.toUpperCase()) {
+    case "BTC": return "Bitcoin";
+    case "ETH": return "Ethereum";
+    case "SOL": return "Solana";
+    case "USDT": return "USDT";
+    default: return "Litecoin";
+  }
+}
+
 /** Sends buyer receipts over SMTP using nodemailer. */
 export class SmtpNotificationProvider implements NotificationProvider {
   readonly name = "smtp";
@@ -49,24 +72,31 @@ export class SmtpNotificationProvider implements NotificationProvider {
   }
 
   async sendOrderCreated(order: OrderNotificationContext): Promise<void> {
-    await this.send(order, `Order ${order.orderNumber} — complete your LTC payment`, [
+    const asset = orderAsset(order);
+    const display = assetDisplay(order);
+    const label = assetLabel(asset);
+    await this.send(order, `Order ${order.orderNumber} — complete your ${asset} payment`, [
       `Thanks for your order at ${BRAND.name}.`,
       "",
       `Item: ${order.productName}`,
-      `Amount due: ${order.expectedLtcAmount} LTC (quote locked at ${order.ltcUsdRate} USD/LTC)`,
-      `Litecoin address: ${order.ltcAddress}`,
+      `Amount due: ${order.expectedLtcAmount} ${display} (quote locked at ${order.ltcUsdRate} USD/${asset})`,
+      `${label} address: ${order.ltcAddress}`,
+      `Network: ${orderNetwork(order)}`,
       `Quote expires: ${order.expiresAt}`,
       "",
-      `Send the exact LTC amount to the address above before the quote expires.`,
+      `Send the exact ${display} amount to the address above before the quote expires.`,
     ]);
   }
 
   async sendPaymentConfirmed(order: OrderNotificationContext): Promise<void> {
+    const asset = orderAsset(order);
+    const display = assetDisplay(order);
+    const label = assetLabel(asset);
     await this.send(order, `Payment confirmed — order ${order.orderNumber}`, [
-      `Your Litecoin payment has been confirmed.`,
+      `Your ${label} payment has been confirmed.`,
       "",
       `Item: ${order.productName}`,
-      `Received: ${order.receivedLtcAmount} LTC`,
+      `Received: ${order.receivedLtcAmount} ${display}`,
       "",
       `Your order is now being prepared for fulfillment.`,
     ]);

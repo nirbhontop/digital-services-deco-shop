@@ -19,10 +19,18 @@
     "smoke": "node scripts/smoke.mjs",
     "gift:test": "tsx scripts/gift-flow.test.ts",
     "live:test": "tsx scripts/live-flow.test.ts",
+    "payment:test": "tsx scripts/payment-flow.test.ts",
     "gmail:test": "tsx scripts/gmail-flow.test.ts",
     "catalog:test": "tsx scripts/catalog-sync.test.ts",
     "bot": "node bot/index.js",
-    "bot:register": "node bot/register-commands.js"
+    "bot:register": "node bot/register-commands.js",
+    "db:generate:pg": "prisma generate --schema prisma/schema.postgresql.prisma",
+    "db:push:pg": "prisma db push --schema prisma/schema.postgresql.prisma",
+    "db:seed:if-empty": "tsx scripts/seed-if-empty.ts",
+    "worker:py": "python worker/main.py",
+    "prune:artifacts": "powershell -ExecutionPolicy Bypass -File scripts/prune-artifacts.ps1",
+    "verify:stack": "powershell -ExecutionPolicy Bypass -File scripts/verify-stack.ps1",
+    "build:pg": "prisma generate --schema prisma/schema.postgresql.prisma && next build"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

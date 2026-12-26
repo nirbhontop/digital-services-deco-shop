@@ -177,6 +177,10 @@ export interface PublicOrderDTO {
   /** Plaintext delivery payload, only present once the order is delivered. */
   deliveryPayload: string | null;
   paymentMode: "sandbox" | "live";
+  paymentProvider: string;
+  paymentAsset: string;
+  paymentNetwork: string;
+  providerPaymentId: string | null;
 }
 
 export interface FulfillmentLogDTO {
@@ -210,6 +214,10 @@ export interface AdminOrderSummary {
   orderNumber: string;
   status: OrderStatusValue;
   paymentMode: PaymentMode;
+  paymentProvider: string;
+  paymentAsset: string;
+  paymentNetwork: string;
+  providerPaymentId: string | null;
   buyerEmail: string;
   item: OrderItemDTO;
   expectedLtcAmount: string;

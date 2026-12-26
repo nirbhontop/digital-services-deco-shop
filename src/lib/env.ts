@@ -29,9 +29,27 @@ const envSchema = z.object({
       "PAYLOAD_ENCRYPTION_KEY must be 64 hex characters (32 bytes)",
     ),
 
-  // Default payment rail. Runtime overrides (Admin -> Settings) take precedence
+  // Default payment rail. Runtime overrides (Admin → Settings) take precedence
   // when saved in AppSetting; these env values remain the fallback.
-  PAYMENT_PROVIDER: z.enum(["mock", "live"]).default("mock"),
+  // mock = sandbox LTC; live = legacy direct LTC wallet watcher;
+  // shkeeper / nowpayments = external gateway APIs (no local full nodes).
+  PAYMENT_PROVIDER: z
+    .enum(["mock", "live", "shkeeper", "nowpayments"])
+    .default("mock"),
+  // Optional secondary gateway tried if the primary quote call fails.
+  PAYMENT_PROVIDER_FALLBACK: z.preprocess(
+    emptyToUndefined,
+    z.enum(["shkeeper", "nowpayments"]).optional(),
+  ),
+  SHKEEPER_URL: optionalString,
+  SHKEEPER_API_KEY: optionalString,
+  SHKEEPER_WEBHOOK_SECRET: optionalString,
+  SHKEEPER_TIMEOUT_MS: optionalInt(1000, 120_000),
+  NOWPAYMENTS_API_KEY: optionalString,
+  NOWPAYMENTS_IPN_SECRET: optionalString,
+  NOWPAYMENTS_API_URL: optionalString,
+  NOWPAYMENTS_IPN_URL: optionalString,
+  NOWPAYMENTS_TIMEOUT_MS: optionalInt(1000, 120_000),
   MOCK_LTC_USD_RATE: z.preprocess(
     emptyToUndefined,
     z

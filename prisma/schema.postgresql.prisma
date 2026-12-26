@@ -1,0 +1,227 @@
+// Prisma schema for the Decor Vault collectibles shop (PostgreSQL).
+// Used by Docker Compose / RDP deployments (see DEPLOY.md).
+// Local development keeps the SQLite twin in prisma/schema.prisma.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ShopItem {
+  id                       Int      @id @default(autoincrement())
+  skuId                    String   @unique
+  name                     String
+  description              String   @default("")
+  category                 String
+  collection               String   @default("General")
+  // Static render of the collectible (PNG/JPEG/WEBP).
+  assetUrl                 String
+  // Animated render: APNG/GIF (IMAGE) or WebM/MP4 (VIDEO). Optional.
+  animatedAssetUrl         String?
+  animatedAssetKind        String?
+  // Collection banner behind the preview (bundles, effects, nameplates).
+  backdropUrl              String?
+  // JSON array of BundleItemDTO pieces for BUNDLE items; "[]" otherwise.
+  bundleItems              String   @default("[]")
+  // Nameplate palette slug ("crimson", "sky", ...) and display label.
+  palette                  String?
+  paletteLabel             String?
+  accentColor              String   @default("#5865F2")
+  officialPriceCents       Int
+  // Present on products Discord also prices in Orbs (orb-only items use 0 cents).
+  officialOrbPrice         Int?
+  // JSON FrameConfig for PROFILE_FRAME items; null for other categories.
+  frameData                String?
+  customPriceOverrideCents Int?
+  isHidden                 Boolean  @default(false)
+  firstSeenAt              DateTime @default(now())
+  lastSyncedAt             DateTime @default(now())
+  createdAt                DateTime @default(now())
+  updatedAt                DateTime @updatedAt
+  orders                   Order[]
+
+  @@index([category])
+  @@index([collection])
+  @@index([officialPriceCents])
+  @@index([isHidden])
+}
+
+model PriceRule {
+  id                 Int      @id @default(autoincrement())
+  officialPriceCents Int      @unique
+  customPriceCents   Int
+  label              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+// ── LTC checkout, order tracking & fulfillment ─────────────────────────────
+
+enum OrderStatus {
+  pending_payment
+  confirming
+  paid
+  pending_fulfillment
+  delivered
+  expired
+  refunded
+}
+
+model Order {
+  id                    String               @id
+  orderNumber           String               @unique
+  buyerEmail            String
+  // The collectible being bought (ShopItem.skuId). The price is locked into
+  // quoteUsdCents at order time, so later price edits never change a quote.
+  itemSku               String
+  item                  ShopItem             @relation(fields: [itemSku], references: [skuId])
+  status                OrderStatus          @default(pending_payment)
+  // Live orders share the operator's wallet address and are matched by their
+  // unique exact LTC amount; sandbox orders get a unique tltc1 address.
+  ltcAddress            String
+  // "sandbox" (mock provider) or "live" (real rail / external gateway)
+  paymentMode           String               @default("sandbox")
+  // Which provider quoted the order (mock | live | shkeeper | nowpayments)
+  // and the explicit (asset, network) pair locked into the quote.
+  paymentProvider       String               @default("mock")
+  paymentAsset          String               @default("LTC")
+  paymentNetwork        String               @default("LTC")
+  providerPaymentId     String?
+  expectedLtcAmount     Decimal
+  receivedLtcAmount     Decimal              @default(0)
+  txid                  String?
+  confirmations         Int                  @default(0)
+  requiredConfirmations Int                  @default(2)
+  quoteUsdCents         Int
+  ltcUsdRate            Decimal
+  deliveryPayload       String?
+  operatorNote          String?
+  expiresAt             DateTime
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+  deliveredAt           DateTime?
+  logs                  FulfillmentLog[]
+  paymentTransactions   PaymentTransaction[]
+  purchaseAttempts      PurchaseAttempt[]
+  lease                 OrderLease?
+
+  @@index([status])
+  @@index([ltcAddress])
+  @@index([buyerEmail])
+  @@index([expiresAt])
+  @@index([itemSku])
+  @@index([txid])
+}
+
+model FulfillmentLog {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  action    String
+  actor     String
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// Ledger of observed payment transactions. The composite unique key
+// (provider, network, txid) is the idempotency guard against double-crediting.
+model PaymentTransaction {
+  id            String   @id @default(cuid())
+  // Idempotency key is (provider, network, txid): the same txid value may
+  // exist on different chains/providers without colliding.
+  txid          String
+  provider      String   @default("ltc")
+  network       String   @default("LTC")
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  address       String
+  amountLtc     Decimal
+  confirmations Int      @default(0)
+  credited      Boolean  @default(false)
+  firstSeenAt   DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([provider, network, txid])
+  @@index([orderId])
+  @@index([txid])
+}
+
+// ── Automated Discord gift fulfillment ─────────────────────────────────────
+
+// Small server-side key/value store (e.g. the persisted Discord payment-client
+// purchase token, which expires after 60 days).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+// One outbound attempt to buy the collectible as a gift through Discord's
+// store API. `loadId` is the idempotency key Discord uses for purchase
+// deduplication; `purchaseToken` is the persistent payment-client UUIDv4.
+model PurchaseAttempt {
+  id            String   @id @default(cuid())
+  orderId       String
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  adapter       String
+  loadId        String   @unique
+  purchaseToken String
+  skuId         String
+  // pending | succeeded | failed | unknown
+  //   unknown: the request may have reached Discord (timeout / dropped socket)
+  //   and must be checked by the operator before another attempt.
+  status        String   @default("pending")
+  giftCode      String?
+  giftUrl       String?
+  httpStatus    Int?
+  errorCode     Int?
+  errorMessage  String?
+  paymentId     String?
+  redirectUrl   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([orderId])
+  @@index([status])
+}
+
+// --- RDP / MEmu worker fleet ---
+
+// Latest heartbeat reported by a Python uiautomator2 worker on the RDP host.
+model WorkerHeartbeat {
+  workerId        String   @id
+  instanceName    String?
+  status          String   @default("idle")
+  currentOrderId  String?
+  memuAddr        String?
+  adbConnected    Boolean  @default(false)
+  memuVmState     String?
+  version         String?
+  meta            String?
+  startedAt       DateTime?
+  lastSeenAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([lastSeenAt])
+}
+
+// Short-lived exclusive claim on a paid order so two workers never fulfill the
+// same order. A worker renews its lease with each heartbeat.
+model OrderLease {
+  orderId     String   @id
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  workerId    String
+  leasedUntil DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workerId])
+  @@index([leasedUntil])
+}

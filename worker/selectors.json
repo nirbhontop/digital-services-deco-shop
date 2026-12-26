@@ -1,0 +1,50 @@
+{
+  "_comment": "Editable uiautomator2 selectors for the Discord Android purchase flow. Tune with worker/inspect_ui.py. Each entry is a list of candidates tried in order; values may use the format placeholder {query}.",
+  "home_ready": [
+    "textContains=Friends",
+    "textContains=Messages",
+    "descriptionContains=Direct Messages"
+  ],
+  "login_required": [
+    "textContains=Log In",
+    "textContains=Login",
+    "textContains=Register"
+  ],
+  "search_entry": [
+    "descriptionContains=Search",
+    "textContains=Search"
+  ],
+  "search_input": [
+    "className=android.widget.EditText",
+    "descriptionContains=Search"
+  ],
+  "product_result": [
+    "textContains={query}",
+    "descriptionContains={query}"
+  ],
+  "action_button": [
+    "textContains=Buy",
+    "textContains=Gift",
+    "textContains=Purchase"
+  ],
+  "gift_option": [
+    "textContains=Gift",
+    "textContains=Send as a gift"
+  ],
+  "confirm_button": [
+    "textContains=Confirm",
+    "textContains=Buy",
+    "textContains=Purchase",
+    "textContains=Send Gift"
+  ],
+  "success_marker": [
+    "textContains=Gift",
+    "textContains=Sent",
+    "textContains=Copy Link",
+    "textContains=Share"
+  ],
+  "gift_link": [
+    "textContains=discord.com/gifts",
+    "textContains=discord.gift"
+  ]
+}

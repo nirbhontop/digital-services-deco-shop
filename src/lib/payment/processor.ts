@@ -86,8 +86,10 @@ async function findObservedOrder(
   existingTransaction: PaymentTransaction | null;
   reuseConflict: boolean;
 } | null> {
-  const existingTransaction = await tx.paymentTransaction.findUnique({
-    where: { txid },
+  // Legacy LTC rail: look up the LTC ledger entry for this txid. Other
+  // networks/providers can legitimately share the same 64-hex txid value.
+  const existingTransaction = await tx.paymentTransaction.findFirst({
+    where: { txid, network: "LTC" },
   });
   if (existingTransaction) {
     const order = await tx.order.findUnique({
@@ -204,12 +206,16 @@ export async function processLtcWebhook(
       const expectedSats =
         ltcToSats(order.expectedLtcAmount.toFixed(8)) ?? 0n;
       const firstObservation = existingTransaction === null;
+      let ledgerId = existingTransaction?.id ?? null;
 
-      // Record the observation; the unique txid prevents cross-order reuse.
+      // Record the observation; the (provider, network, txid) unique key
+      // prevents cross-order reuse on the same chain.
       if (!existingTransaction) {
-        await tx.paymentTransaction.create({
+        const created = await tx.paymentTransaction.create({
           data: {
             txid,
+            provider: order.paymentProvider || "ltc",
+            network: order.paymentNetwork || "LTC",
             orderId: order.id,
             address: input.toAddress,
             amountLtc: new Prisma.Decimal(input.amountLtc),
@@ -217,9 +223,10 @@ export async function processLtcWebhook(
             credited: false,
           },
         });
+        ledgerId = created.id;
       } else if (observedConfirmations > existingTransaction.confirmations) {
         await tx.paymentTransaction.update({
-          where: { txid },
+          where: { id: existingTransaction.id },
           data: { confirmations: observedConfirmations },
         });
       }
@@ -266,9 +273,9 @@ export async function processLtcWebhook(
             data: { confirmations: newConfirmations },
           });
         }
-        if (settlingTx && !existingTransaction?.credited) {
+        if (settlingTx && !existingTransaction?.credited && ledgerId) {
           await tx.paymentTransaction.update({
-            where: { txid },
+            where: { id: ledgerId },
             data: { credited: true, confirmations: newConfirmations },
           });
         }
@@ -343,10 +350,12 @@ export async function processLtcWebhook(
           },
         });
       }
-      await tx.paymentTransaction.update({
-        where: { txid },
-        data: { credited: true, confirmations: newConfirmations },
-      });
+      if (ledgerId) {
+        await tx.paymentTransaction.update({
+          where: { id: ledgerId },
+          data: { credited: true, confirmations: newConfirmations },
+        });
+      }
 
       const stateChanged =
         creditedThisCall ||

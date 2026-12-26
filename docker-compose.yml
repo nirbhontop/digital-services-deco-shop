@@ -1,0 +1,169 @@
+# Decor Vault — single-RDP low-footprint stack (4 vCore / 12 GB / 100 GB NVMe, 1 MEmu VM).
+# Ingress (cloudflared or Caddy/Nginx) runs on the Windows host and forwards to 127.0.0.1:3000.
+# App, Postgres and SHKeeper are published on 127.0.0.1 only — never on the public interface.
+#
+# Profiles:
+#   (default)                       postgres + app            -> split-host (SHKeeper on a small VPS) or mock rail
+#   --profile shkeeper              adds self-hosted SHKeeper  -> single-RDP profile (0% commission)
+#   --profile worker-container      adds Python worker        -> optional, host native worker is the default
+#
+# Resource budget (hard compose caps, single-RDP profile):
+#   postgres 768M / 0.75 CPU · app 1280M / 1.0 CPU · shkeeper 1024M / 1.0 CPU · worker 384M / 0.5 CPU
+#   MEmu VM (host, outside compose): 2 vCPU / 2–3 GB RAM / 720x1280, MEMU_INSTANCE_INDEX=0
+#   Two MEmu VMs on the 12 GB RDP alongside self-hosted payment containers are unsafe — use split-host.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: decorvault-postgres
+    restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - max_wal_size=512MB
+      - -c
+      - min_wal_size=64MB
+      - -c
+      - wal_compression=on
+    shm_size: 128m
+    mem_limit: 768m
+    cpus: 0.75
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-decorvault}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-decorvault-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-decorvault}
+    volumes:
+      - decorvault_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Loopback only (psql / pgAdmin from the RDP host). Never bind 0.0.0.0.
+    ports:
+      - "127.0.0.1:5432:5432"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: decorvault-app
+    restart: unless-stopped
+    mem_limit: 1280m
+    cpus: 1.0
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-decorvault}:${POSTGRES_PASSWORD:-decorvault-change-me}@postgres:5432/${POSTGRES_DB:-decorvault}?schema=public
+      SEED_ON_BOOT: ${SEED_ON_BOOT:-true}
+      # Single-RDP Compose: reach the profile's SHKeeper service by network name.
+      # Split-host: set SHKEEPER_URL=https://pay.example.com in .env and it wins.
+      SHKEEPER_URL: ${SHKEEPER_URL:-http://shkeeper:5000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Self-hosted SHKeeper (0% commission). External/remote RPCs only — no local
+  # blockchain full-node containers. Only started with `--profile shkeeper`.
+  shkeeper:
+    image: ${SHKEEPER_IMAGE:-vsyshost/shkeeper:2.5.15}
+    container_name: decorvault-shkeeper
+    restart: unless-stopped
+    profiles: ["shkeeper"]
+    mem_limit: 1024m
+    cpus: 1.0
+    environment:
+      SECRET_KEY: ${SHKEEPER_SECRET_KEY:-change-me-shkeeper-flask-secret}
+      REQUESTS_TIMEOUT: "15"
+      MAX_RETRIES: "7"
+      ENABLE_PAYOUT_CALLBACK: "false"
+    volumes:
+      - decorvault_shkeeper_data:/shkeeper.io/instance
+    ports:
+      - "127.0.0.1:${SHKEEPER_PORT:-5000}:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/api/v1/crypto >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Optional containerized worker. The default single-RDP setup runs the worker
+  # natively via scripts/bootstrap-rdp.ps1 so it can drive MEmu's GUI session.
+  # Enable with: docker compose --profile worker-container up -d
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    container_name: decorvault-worker
+    restart: unless-stopped
+    profiles: ["worker-container"]
+    mem_limit: 384m
+    cpus: 0.5
+    env_file:
+      - worker/.env
+    environment:
+      # Inside the compose network the API is reachable at http://app:3000.
+      API_BASE_URL: ${WORKER_API_BASE_URL:-http://app:3000}
+      MEMU_ADDR: ${WORKER_MEMU_ADDR:-host.docker.internal:21503}
+      ADB_PATH: adb
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./worker/logs:/app/worker/logs
+      - ./worker/selectors.json:/app/worker/selectors.json:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  decorvault_pgdata:
+  decorvault_shkeeper_data:

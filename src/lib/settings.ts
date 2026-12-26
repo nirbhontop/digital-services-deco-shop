@@ -132,7 +132,7 @@ function parseStoredSettings(raw: string | undefined): StoredSettings {
 function envDefaults(): RuntimeSettings {
   const env = getEnv();
   return {
-    paymentMode: env.PAYMENT_PROVIDER === "live" ? "live" : "sandbox",
+    paymentMode: env.PAYMENT_PROVIDER === "mock" ? "sandbox" : "live",
     ltcWalletAddress: env.LTC_WALLET_ADDRESS?.trim() ?? "",
     ltcRateMode: env.LTC_RATE_MODE,
     ltcManualRate: env.LTC_MANUAL_USD_RATE?.trim() ?? "",
@@ -479,7 +479,10 @@ export async function updateRuntimeSettings(
   }
 
   if (Object.keys(details).length === 0) {
-    if (nextEffective.paymentMode === "live") {
+    const activeEnvProvider = getEnv().PAYMENT_PROVIDER;
+    const requiresLtcWallet =
+      activeEnvProvider === "mock" || activeEnvProvider === "live";
+    if (nextEffective.paymentMode === "live" && requiresLtcWallet) {
       const walletError = validationError(
         validateLitecoinAddress(nextEffective.ltcWalletAddress),
       );
@@ -560,10 +563,28 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
 
   const issues: string[] = [];
   if (settings.paymentMode === "live") {
-    const walletIssue = validationError(walletCheck);
-    if (walletIssue) issues.push(`Live LTC wallet: ${walletIssue}`);
-    if (settings.ltcRateMode === "fixed" && !normalizeRateInput(settings.ltcManualRate)) {
-      issues.push("Fixed LTC rate: set a valid USD per LTC rate.");
+    const appEnv = getEnv();
+    const envProvider = appEnv.PAYMENT_PROVIDER;
+    if (envProvider === "shkeeper") {
+      if (!appEnv.SHKEEPER_URL?.trim() || !appEnv.SHKEEPER_API_KEY?.trim()) {
+        issues.push("SHKeeper payments: set SHKEEPER_URL and SHKEEPER_API_KEY.");
+      }
+      if (!appEnv.SHKEEPER_WEBHOOK_SECRET?.trim()) {
+        issues.push("SHKeeper payments: set SHKEEPER_WEBHOOK_SECRET for callback verification.");
+      }
+    } else if (envProvider === "nowpayments") {
+      if (!appEnv.NOWPAYMENTS_API_KEY?.trim()) {
+        issues.push("NOWPayments: set NOWPAYMENTS_API_KEY.");
+      }
+      if (!appEnv.NOWPAYMENTS_IPN_SECRET?.trim()) {
+        issues.push("NOWPayments: set NOWPAYMENTS_IPN_SECRET for IPN verification.");
+      }
+    } else {
+      const walletIssue = validationError(walletCheck);
+      if (walletIssue) issues.push(`Live LTC wallet: ${walletIssue}`);
+      if (settings.ltcRateMode === "fixed" && !normalizeRateInput(settings.ltcManualRate)) {
+        issues.push("Fixed LTC rate: set a valid USD per LTC rate.");
+      }
     }
   }
   if (settings.fulfillmentAdapter === "discord_gift") {

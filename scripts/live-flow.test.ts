@@ -596,7 +596,7 @@ async function main(): Promise<void> {
         passWrong.errors === 0,
       JSON.stringify(passWrong),
     );
-    check("wrong-amount tx is not in the ledger", (await prisma.paymentTransaction.findUnique({ where: { txid: txWrongId } })) === null);
+    check("wrong-amount tx is not in the ledger", (await prisma.paymentTransaction.findFirst({ where: { txid: txWrongId } })) === null);
 
     const tx2Id = txid();
     const tx2: MockTx = {

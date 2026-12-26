@@ -9,6 +9,10 @@ export interface OrderNotificationContext {
   receivedLtcAmount: string;
   ltcAddress: string;
   ltcUsdRate: string;
+  /** Locked payment asset/network ("LTC" for legacy orders). */
+  paymentAsset?: string;
+  paymentNetwork?: string;
+  paymentProvider?: string;
   quoteUsdCents: number;
   expiresAt: string;
   createdAt: string;

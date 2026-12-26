@@ -85,6 +85,10 @@ export function toPublicOrderDTO(order: OrderWithItem): PublicOrderDTO {
       ? safeDecryptDeliveryPayload(order.deliveryPayload)
       : null,
     paymentMode: orderPaymentMode(order),
+    paymentProvider: order.paymentProvider,
+    paymentAsset: order.paymentAsset,
+    paymentNetwork: order.paymentNetwork,
+    providerPaymentId: order.providerPaymentId,
   };
 }
 
@@ -94,6 +98,10 @@ export function toAdminOrderSummary(order: OrderWithItem): AdminOrderSummary {
     orderNumber: order.orderNumber,
     status: order.status as OrderStatusValue,
     paymentMode: orderPaymentMode(order),
+    paymentProvider: order.paymentProvider,
+    paymentAsset: order.paymentAsset,
+    paymentNetwork: order.paymentNetwork,
+    providerPaymentId: order.providerPaymentId,
     buyerEmail: order.buyerEmail,
     item: serializeOrderItem(order.item),
     expectedLtcAmount: decimalToLtc(order.expectedLtcAmount),

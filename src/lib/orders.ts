@@ -2,9 +2,11 @@ import { Prisma } from "@prisma/client";
 import { getEnv } from "./env";
 import { generateOrderId, generateOrderNumber } from "./ltc";
 import { sendOrderCreatedNotification } from "./notifications";
+import { validateAssetNetwork } from "./payment/assets";
+import { PaymentProviderError } from "./payment/errors";
 import { getPaymentProvider } from "./payment";
 import { LivePaymentError } from "./payment/live-provider";
-import type { PaymentQuote } from "./payment/provider";
+import type { PaymentProvider, PaymentQuote } from "./payment/provider";
 import { prisma } from "./prisma";
 import { buildRuleMap, resolvePrice } from "./pricing";
 
@@ -24,6 +26,9 @@ export interface CreateOrderInput {
   /** The collectible's SKU id (ShopItem.skuId). */
   skuId: string;
   buyerEmail: string;
+  /** Explicit payment asset/network pair; both default to LTC only when omitted. */
+  asset?: string;
+  network?: string;
 }
 
 /**
@@ -57,6 +62,9 @@ function paymentErrorToOrderError(error: unknown): never {
   if (error instanceof LivePaymentError) {
     throw new OrderError(error.status, error.code, error.message);
   }
+  if (error instanceof PaymentProviderError) {
+    throw new OrderError(error.status, error.code, error.message);
+  }
   throw error;
 }
 
@@ -87,29 +95,58 @@ export async function createOrder(input: CreateOrderInput) {
   const usdCents = payable.usdCents;
 
   const env = getEnv();
-  const provider = await getPaymentProvider();
-  const now = new Date();
-  let quote: PaymentQuote;
+  let provider: PaymentProvider;
   try {
-    quote = await provider.createQuote({
-      usdCents,
-      ttlMinutes: env.QUOTE_TTL_MINUTES,
-      now,
-    });
+    provider = await getPaymentProvider();
   } catch (error) {
     paymentErrorToOrderError(error);
   }
+  const pairCheck = validateAssetNetwork(
+    input.asset,
+    input.network,
+    provider.name,
+  );
+  if (!pairCheck.ok) {
+    const status =
+      pairCheck.code === "UNSUPPORTED_ASSET_NETWORK" ? 409 : 400;
+    throw new OrderError(status, pairCheck.code, pairCheck.message);
+  }
+  const pair = pairCheck.pair;
+  const now = new Date();
 
   let lastError: unknown = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const id = generateOrderId();
     const orderNumber = generateOrderNumber(now);
-    let ltcAddress: string;
+    let quote: PaymentQuote;
     try {
-      ltcAddress = await provider.createDepositAddress({ orderNumber });
+      quote = await provider.createQuote({
+        usdCents,
+        ttlMinutes: env.QUOTE_TTL_MINUTES,
+        now,
+        orderNumber,
+        asset: pair.asset,
+        network: pair.network,
+      });
     } catch (error) {
       paymentErrorToOrderError(error);
     }
+    let ltcAddress: string;
+    try {
+      ltcAddress =
+        quote.depositAddress ??
+        (await provider.createDepositAddress({
+          orderNumber,
+          asset: quote.asset ?? pair.asset,
+          network: quote.network ?? pair.network,
+          quote,
+        }));
+    } catch (error) {
+      paymentErrorToOrderError(error);
+    }
+    const quoteProvider = quote.provider ?? provider.name;
+    const quoteAsset = quote.asset ?? pair.asset;
+    const quoteNetwork = quote.network ?? pair.network;
     try {
       const order = await prisma.order.create({
         data: {
@@ -120,6 +157,10 @@ export async function createOrder(input: CreateOrderInput) {
           status: "pending_payment",
           ltcAddress,
           paymentMode: provider.mode,
+          paymentProvider: quoteProvider,
+          paymentAsset: quoteAsset,
+          paymentNetwork: quoteNetwork,
+          providerPaymentId: quote.providerPaymentId ?? null,
           expectedLtcAmount: new Prisma.Decimal(quote.ltcAmount),
           receivedLtcAmount: new Prisma.Decimal(0),
           confirmations: 0,
@@ -131,7 +172,7 @@ export async function createOrder(input: CreateOrderInput) {
             create: {
               action: "order_created",
               actor: "system",
-              note: `Quote locked for ${env.QUOTE_TTL_MINUTES} minutes at ${quote.rateUsdPerLtc} USD/LTC for ${usdCents} cents (${provider.mode} payment rail).`,
+              note: `Quote locked for ${env.QUOTE_TTL_MINUTES} minutes at ${quote.rateUsdPerLtc} USD/${quoteAsset} (${quoteAsset}/${quoteNetwork}) via ${quoteProvider} (${provider.mode} payment rail).`,
             },
           },
         },

@@ -86,7 +86,7 @@ export interface LivePaymentProviderOptions {
  *   order gets a unique exact amount matched by the live watcher.
  */
 export class LivePaymentProvider implements PaymentProvider {
-  readonly name = "live";
+  readonly name = "live" as const;
   readonly mode = "live" as const;
   private readonly settings: RuntimeSettings;
   private readonly fetchImpl: typeof fetch | undefined;
@@ -94,6 +94,10 @@ export class LivePaymentProvider implements PaymentProvider {
   constructor(settings: RuntimeSettings, options: LivePaymentProviderOptions = {}) {
     this.settings = settings;
     this.fetchImpl = options.fetchImpl;
+  }
+
+  supports(asset: string, network: string): boolean {
+    return asset.toUpperCase() === "LTC" && network.toUpperCase() === "LTC";
   }
 
   private resolveWallet(): string {
@@ -157,6 +161,9 @@ export class LivePaymentProvider implements PaymentProvider {
       ltcAmount: satsToLtc(sats),
       rateUsdPerLtc,
       expiresAt: new Date(start.getTime() + input.ttlMinutes * 60_000),
+      provider: "live",
+      asset: "LTC",
+      network: "LTC",
     };
   }
 

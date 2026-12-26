@@ -11,13 +11,13 @@ export class ConsoleNotificationProvider implements NotificationProvider {
 
   async sendOrderCreated(order: OrderNotificationContext): Promise<void> {
     console.info(
-      `[notify:console] order_created → ${order.buyerEmail} | ${order.orderNumber} | ${order.productName} | ${order.expectedLtcAmount} LTC | expires ${order.expiresAt} | ${order.trackingUrl}`,
+      `[notify:console] order_created → ${order.buyerEmail} | ${order.orderNumber} | ${order.productName} | ${order.expectedLtcAmount} ${order.paymentAsset ?? "LTC"} | expires ${order.expiresAt} | ${order.trackingUrl}`,
     );
   }
 
   async sendPaymentConfirmed(order: OrderNotificationContext): Promise<void> {
     console.info(
-      `[notify:console] payment_confirmed → ${order.buyerEmail} | ${order.orderNumber} | ${order.receivedLtcAmount} LTC received | queued for fulfillment | ${order.trackingUrl}`,
+      `[notify:console] payment_confirmed → ${order.buyerEmail} | ${order.orderNumber} | ${order.receivedLtcAmount} ${order.paymentAsset ?? "LTC"} received | queued for fulfillment | ${order.trackingUrl}`,
     );
   }
 

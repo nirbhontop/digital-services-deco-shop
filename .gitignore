@@ -38,3 +38,16 @@ yarn-error.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Python worker
+worker/.env
+worker/.venv/
+worker/__pycache__/
+worker/logs/
+worker/**/__pycache__/
+
+# deployment logs / local ingress credentials
+logs/
+deploy/cloudflared/config.yml
+deploy/cloudflared/*.json
+deploy/cloudflared/cert.pem

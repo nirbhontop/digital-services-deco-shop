@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { jsonError, jsonOk, parseSearchParams } from "@/lib/api";
-import { requireAdminSession } from "@/lib/auth";
+import { verifyAdminAccess } from "@/lib/auth";
 import { getFulfillmentAdapterName } from "@/lib/fulfillment";
 import { expireStaleOrders } from "@/lib/orders";
 import { ORDER_STATUSES, type OrderStatusValue } from "@/lib/order-status";
@@ -16,11 +16,14 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/admin/orders
  * Query: status (all | OrderStatus), q (order number, email, txid, SKU,
- * product name/slug), limit (1–100). Requires an admin session cookie.
+ * product name/slug), limit (1–100). Accepts an admin session cookie or
+ * Bearer / x-admin-api-key ADMIN_API_KEY (worker fleet polling).
  */
 export async function GET(request: NextRequest): Promise<Response> {
-  const auth = requireAdminSession(request);
-  if (!auth.ok) return auth.response;
+  const auth = verifyAdminAccess(request);
+  if (!auth.ok) {
+    return jsonError(auth.status, "UNAUTHORIZED", auth.error);
+  }
 
   const parsed = parseSearchParams(
     request.nextUrl.searchParams,

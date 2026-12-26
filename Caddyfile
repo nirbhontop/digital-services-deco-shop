@@ -1,0 +1,43 @@
+# Decor Vault reverse proxy — https://shop.example.com -> 127.0.0.1:3000
+# Usage: set DOMAIN and ACME_EMAIL in the environment, then: caddy run --config Caddyfile
+# On Windows run Caddy as a service (nssm/winsw) or scheduled task; see DEPLOY.md.
+
+{
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+{$DOMAIN:shop.example.com} {
+	encode zstd gzip
+
+	# Never expose source maps or hidden files.
+	@blocked path /.* /.env* /prisma/* /worker/* /scripts/*
+	respond @blocked 404
+
+	reverse_proxy 127.0.0.1:3000 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output file logs/caddy-access.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}
+
+# Optional local health-only listener for smoke testing Caddy without DNS:
+# :8080 {
+# 	reverse_proxy 127.0.0.1:3000
+# }

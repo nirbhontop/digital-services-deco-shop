@@ -28,10 +28,20 @@ import {
 const POLL_MS = 4000;
 const TERMINAL: readonly OrderStatusValue[] = ["delivered", "refunded"];
 
-function headline(status: OrderStatusValue): string {
+function assetName(asset = "LTC"): string {
+  switch (asset.toUpperCase()) {
+    case "BTC": return "Bitcoin";
+    case "ETH": return "Ethereum";
+    case "SOL": return "Solana";
+    case "USDT": return "USDT";
+    default: return "Litecoin";
+  }
+}
+
+function headline(status: OrderStatusValue, asset = "LTC"): string {
   switch (status) {
     case "pending_payment":
-      return "Send Litecoin to lock in your collectible.";
+      return `Send ${assetName(asset)} to lock in your collectible.`;
     case "confirming":
       return "Payment seen. Waiting on confirmations.";
     case "paid":
@@ -141,7 +151,15 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
           Math.round((order.confirmations / order.requiredConfirmations) * 100),
         )
       : 0;
-  const litecoinUri = `litecoin:${order.ltcAddress}?amount=${order.expectedLtcAmount}`;
+  const asset = order.paymentAsset || "LTC";
+  const network = order.paymentNetwork || "LTC";
+  const paymentProvider = order.paymentProvider || order.paymentMode;
+  const uriScheme =
+    asset === "BTC" ? "bitcoin" : asset === "ETH" ? "ethereum" : asset === "SOL" ? "solana" : "litecoin";
+  const paymentUri =
+    asset === "USDT"
+      ? order.ltcAddress
+      : `${uriScheme}:${order.ltcAddress}?amount=${order.expectedLtcAmount}`;
   const sandboxAvailable =
     order.paymentMode === "sandbox" &&
     (status === "pending_payment" ||
@@ -171,7 +189,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
           Order tracking · {order.item.categoryLabel} · {order.item.collection}
         </p>
         <h1 className="mt-2 text-[28px] font-bold leading-[1.1] tracking-[-0.02em] text-white sm:text-[38px]">
-          {headline(status)}
+          {headline(status, asset)}
         </h1>
         <p className="mt-3 max-w-[600px] text-[13.5px] leading-relaxed text-muted">
           {order.item.name} ·{" "}
@@ -278,7 +296,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                 ["Receipt email", order.buyerEmailMasked, true],
                 [
                   "Quote",
-                  `${formatUsd(order.quoteUsdCents)} @ ${formatRate(order.ltcUsdRate)} USD/LTC`,
+                  `${formatUsd(order.quoteUsdCents)} @ ${formatRate(order.ltcUsdRate)} USD/${asset} ? ${asset}/${network} via ${paymentProvider}`,
                   true,
                 ],
                 ["Opened", formatDateTimeUtc(order.createdAt), true],
@@ -291,7 +309,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                     : formatDateTimeUtc(order.expiresAt),
                   true,
                 ],
-                ["Received", `${order.receivedLtcAmount} LTC`, true],
+                ["Received", `${order.receivedLtcAmount} ${asset}`, true],
                 [
                   "Confirmations",
                   `${order.confirmations} / ${order.requiredConfirmations}`,
@@ -322,14 +340,14 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
           <div className="flex flex-col gap-4 lg:sticky lg:top-20">
             {(status === "pending_payment" || status === "confirming") && (
               <section
-                aria-label="Litecoin payment"
+                aria-label={`${asset} payment`}
                 className="rounded-2xl border border-white/[0.07] bg-surface p-5"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-muted">
                     {status === "pending_payment"
-                      ? "Pay with Litecoin"
-                      : "Confirming on-chain"}
+                      ? `Pay with ${asset} (${network})`
+                      : `Confirming ${asset} on-chain`}
                   </h2>
                   {status === "pending_payment" ? (
                     <span
@@ -354,12 +372,12 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
 
                 <div className="mt-5 flex flex-col items-center gap-2.5">
                   <QrCode
-                    value={litecoinUri}
+                    value={paymentUri}
                     size={176}
                     label={`QR code for ${order.ltcAddress}`}
                   />
                   <p className="text-[11px] text-subtle">
-                    Scan with any Litecoin wallet — address + exact amount
+                    Scan with any {asset} wallet — address + exact amount
                   </p>
                 </div>
 
@@ -373,25 +391,25 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                       className="font-mono text-[22px] font-bold leading-none tabular-nums text-white sm:text-[24px]"
                     >
                       {order.expectedLtcAmount}{" "}
-                      <span className="text-[14px] font-semibold text-muted">LTC</span>
+                      <span className="text-[14px] font-semibold text-muted">{asset}</span>
                     </span>
                     <CopyAction
                       text={order.expectedLtcAmount}
                       label="Copy"
-                      ariaLabel="Copy exact LTC amount"
+                      ariaLabel={`Copy exact ${asset} amount`}
                     />
                   </div>
                   <p className="mt-2 text-[12px] text-muted">
                     ≈ {formatUsd(order.quoteUsdCents)} locked at{" "}
-                    {formatRate(order.ltcUsdRate)} USD/LTC
+                    {formatRate(order.ltcUsdRate)} USD/{asset}
                   </p>
                 </div>
 
                 <div className="mt-4">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
                     {order.paymentMode === "live"
-                      ? "Litecoin deposit address"
-                      : "One-time Litecoin address"}
+                      ? `${asset} deposit address`
+                      : `One-time ${asset} address`}
                   </p>
                   <p
                     data-testid="ltc-address"
@@ -403,12 +421,12 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                     <CopyAction
                       text={order.ltcAddress}
                       label="Copy address"
-                      ariaLabel="Copy Litecoin address"
+                      ariaLabel={`Copy ${asset} address`}
                     />
                     <CopyAction
                       text={order.expectedLtcAmount}
                       label="Copy amount"
-                      ariaLabel="Copy exact LTC amount"
+                      ariaLabel={`Copy exact ${asset} amount`}
                     />
                   </div>
                 </div>
@@ -447,7 +465,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                     <p className="mt-2 text-[12px] leading-relaxed text-muted">
                       Transaction detected and credited to this order. Delivery
                       unlocks once {order.requiredConfirmations} confirmations
-                      land on the Litecoin network.
+                      land on the {asset} network.
                     </p>
                   </div>
                 ) : (
@@ -470,7 +488,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                 </p>
                 <p className="mt-2 text-[28px] font-bold leading-none tabular-nums text-white">
                   {order.receivedLtcAmount}{" "}
-                  <span className="text-[16px] font-semibold text-muted">LTC received</span>
+                  <span className="text-[16px] font-semibold text-muted">{asset} received</span>
                 </p>
                 <div className="mt-4 flex flex-col gap-1.5 border-t border-white/[0.08] pt-3.5 font-mono text-[11px] text-muted">
                   <p>
@@ -595,7 +613,7 @@ export function OrderTracker({ initialOrder }: { initialOrder: PublicOrderDTO })
                 </h2>
                 <p className="mt-3 text-[13px] leading-relaxed text-muted">
                   {STATUS_LABELS.refunded}. An operator has closed this order. If
-                  you sent LTC, the refund is handled out-of-band to the
+                  you sent {asset}, the refund is handled out-of-band to the
                   originating wallet; keep your receipt email for reference.
                 </p>
               </section>

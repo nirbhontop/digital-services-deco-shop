@@ -45,18 +45,42 @@ interface EmailMessage {
   lines: string[];
 }
 
+function orderAsset(order: OrderNotificationContext): string {
+  return (order.paymentAsset ?? "LTC").toUpperCase();
+}
+
+function orderNetwork(order: OrderNotificationContext): string {
+  return (order.paymentNetwork ?? orderAsset(order)).toUpperCase();
+}
+
+function assetDisplay(order: OrderNotificationContext): string {
+  const asset = orderAsset(order);
+  return asset === "USDT" ? `USDT (${orderNetwork(order)})` : asset;
+}
+
+function assetLabel(asset: string): string {
+  switch (asset.toUpperCase()) {
+    case "BTC": return "Bitcoin";
+    case "ETH": return "Ethereum";
+    case "SOL": return "Solana";
+    case "USDT": return "USDT";
+    default: return "Litecoin";
+  }
+}
+
 function orderCreatedMessage(order: OrderNotificationContext): EmailMessage {
   return {
-    subject: `Order ${order.orderNumber} — complete your LTC payment`,
+    subject: `Order ${order.orderNumber} — complete your ${orderAsset(order)} payment`,
     lines: [
       `Thanks for your order at ${BRAND.name}.`,
       "",
       `Item: ${order.productName}`,
-      `Amount due: ${order.expectedLtcAmount} LTC (quote locked at ${order.ltcUsdRate} USD/LTC)`,
-      `Litecoin address: ${order.ltcAddress}`,
+      `Amount due: ${order.expectedLtcAmount} ${assetDisplay(order)} (quote locked at ${order.ltcUsdRate} USD/${orderAsset(order)})`,
+      `${assetLabel(orderAsset(order))} address: ${order.ltcAddress}`,
+      `Network: ${orderNetwork(order)}`,
       `Quote expires: ${order.expiresAt}`,
       "",
-      "Send the exact LTC amount to the address above before the quote expires.",
+      `Send the exact ${assetDisplay(order)} amount to the address above before the quote expires.`,
       "You can also copy the address and amount from your order page:",
       order.trackingUrl,
     ],
@@ -67,10 +91,10 @@ function paymentConfirmedMessage(order: OrderNotificationContext): EmailMessage 
   return {
     subject: `Payment confirmed — order ${order.orderNumber}`,
     lines: [
-      "Your Litecoin payment has been confirmed.",
+      `Your ${assetLabel(orderAsset(order))} payment has been confirmed.`,
       "",
       `Item: ${order.productName}`,
-      `Received: ${order.receivedLtcAmount} LTC`,
+      `Received: ${order.receivedLtcAmount} ${assetDisplay(order)}`,
       "",
       "Your order is now being prepared for fulfillment. We will email your delivery as soon as it is ready.",
       `Track this order: ${order.trackingUrl}`,

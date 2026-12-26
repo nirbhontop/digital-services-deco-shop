@@ -1,4 +1,5 @@
 import { satsToLtc } from "../ltc";
+import { getEnv } from "../env";
 import { validateLitecoinAddress } from "../ltc-address";
 import { prisma } from "../prisma";
 import { getRuntimeSettings } from "../settings";
@@ -117,6 +118,10 @@ export async function runLiveWatcher(
   const settings = await getRuntimeSettings();
   if (settings.paymentMode !== "live") {
     return emptyResult(false, "sandbox_mode");
+  }
+  const activeProvider = getEnv().PAYMENT_PROVIDER;
+  if (activeProvider === "shkeeper" || activeProvider === "nowpayments") {
+    return emptyResult(false, "external_gateway");
   }
   const wallet = validateLitecoinAddress(settings.ltcWalletAddress);
   if (!wallet.valid) {

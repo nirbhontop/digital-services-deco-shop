@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import clsx from "clsx";
 import type { ShopItemDTO } from "@/lib/types";
 import { ArrowRightIcon } from "./checkout/CheckoutUi";
 import { CloseIcon } from "./icons";
@@ -11,6 +12,21 @@ interface ApiErrorShape {
   code?: string;
   details?: Record<string, string>;
 }
+
+interface PaymentOption {
+  asset: string;
+  network: string;
+  label: string;
+}
+
+interface PaymentOptionsResponse {
+  provider?: string;
+  mode?: string;
+  fallback?: string | null;
+  assets?: PaymentOption[];
+}
+
+const DEFAULT_OPTION: PaymentOption = { asset: "LTC", network: "LTC", label: "Litecoin" };
 
 export function CheckoutDialog({
   item,
@@ -25,6 +41,53 @@ export function CheckoutDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
+  const [paymentOptions, setPaymentOptions] = useState<PaymentOption[]>([DEFAULT_OPTION]);
+  const [selectedPair, setSelectedPair] = useState("LTC:LTC");
+  const [providerLabel, setProviderLabel] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/payment-options", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((payload: PaymentOptionsResponse | null) => {
+        if (cancelled || !payload || !Array.isArray(payload.assets) || payload.assets.length === 0) {
+          return;
+        }
+        const nextOptions = payload.assets.filter(
+          (option) =>
+            typeof option?.asset === "string" &&
+            typeof option?.network === "string" &&
+            typeof option?.label === "string",
+        );
+        if (nextOptions.length === 0) return;
+        setPaymentOptions(nextOptions);
+        setSelectedPair((current) => {
+          if (nextOptions.some((option) => `${option.asset}:${option.network}` === current)) {
+            return current;
+          }
+          const ltc = nextOptions.find((option) => option.asset === "LTC" && option.network === "LTC");
+          const chosen = ltc ?? nextOptions[0]!;
+          return `${chosen.asset}:${chosen.network}`;
+        });
+        if (payload.provider) {
+          setProviderLabel(
+            payload.fallback ? `${payload.provider} (fallback: ${payload.fallback})` : payload.provider,
+          );
+        }
+      })
+      .catch(() => {
+        /* keep default LTC option; the server validates the pair */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selected =
+    paymentOptions.find((option) => `${option.asset}:${option.network}` === selectedPair) ??
+    paymentOptions[0] ??
+    DEFAULT_OPTION;
+  const selectable = paymentOptions.length > 1;
 
   const payable =
     item.price.currency === "USD" &&
@@ -82,14 +145,25 @@ export function CheckoutDialog({
       const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ skuId: item.skuId, buyerEmail: email }),
+        body: JSON.stringify({
+          skuId: item.skuId,
+          buyerEmail: email,
+          asset: selected.asset,
+          network: selected.network,
+        }),
       });
       const payload = (await response.json().catch(() => ({}))) as
         | { order?: { id: string } }
         | ApiErrorShape;
       if (!response.ok) {
         const shape = payload as ApiErrorShape;
-        setFieldError(shape.details?.buyerEmail ?? shape.details?.skuId ?? null);
+        setFieldError(
+          shape.details?.buyerEmail ??
+            shape.details?.skuId ??
+            shape.details?.asset ??
+            shape.details?.network ??
+            null,
+        );
         setError(shape.error ?? "Could not create the order. Please try again.");
         setSubmitting(false);
         return;
@@ -171,6 +245,45 @@ export function CheckoutDialog({
 
           {payable ? (
             <>
+              {selectable ? (
+                <fieldset className="mt-5">
+                  <legend className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Pay with
+                  </legend>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {paymentOptions.map((option) => {
+                      const key = `${option.asset}:${option.network}`;
+                      const active = key === `${selected.asset}:${selected.network}`;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSelectedPair(key)}
+                          disabled={submitting}
+                          className={clsx(
+                            "flex h-10 items-center justify-between gap-2 rounded-xl border px-3 text-left text-[12.5px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 disabled:cursor-not-allowed disabled:opacity-60",
+                            active
+                              ? "border-gold/60 bg-gold/10 text-gold-bright"
+                              : "border-white/[0.09] bg-[#070b16] text-muted hover:border-gold/35 hover:text-white",
+                          )}
+                        >
+                          <span className="truncate font-semibold">{option.label}</span>
+                          <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.06em] opacity-75">
+                            {option.asset}/{option.network}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {providerLabel ? (
+                    <p className="mt-2 text-[11px] text-subtle">
+                      Payment gateway: {providerLabel}
+                    </p>
+                  ) : null}
+                </fieldset>
+              ) : null}
+
               <label
                 htmlFor="checkout-email"
                 className="mt-5 block text-[12px] font-semibold uppercase tracking-[0.08em] text-muted"
@@ -201,7 +314,7 @@ export function CheckoutDialog({
                 </p>
               ) : (
                 <p id="checkout-email-hint" className="mt-2 text-[12px] leading-relaxed text-muted">
-                  Next we lock a 15-minute Litecoin quote and give you an exact
+                  Next we lock a {selected.asset} quote and give you an exact
                   amount and a deposit address. No account needed.
                 </p>
               )}
@@ -220,12 +333,15 @@ export function CheckoutDialog({
                 disabled={submitting}
                 className="gold-button mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-[14px] font-bold transition active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? "Reserving quote…" : "Reserve LTC quote"}
+                {submitting ? "Reserving quote…" : `Reserve ${selected.asset} quote`}
                 <ArrowRightIcon className="h-4 w-4" />
               </button>
 
               <p className="mt-3 text-center text-[11.5px] text-subtle">
-                Litecoin only · Price locked at order time · Digital delivery
+                {selectable
+                  ? `${selected.asset} on ${selected.network} · ${providerLabel || "gateway"}`
+                  : `${selected.asset} only`}{" "}
+                · Price locked at order time · Digital delivery
               </p>
             </>
           ) : (

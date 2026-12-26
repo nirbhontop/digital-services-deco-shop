@@ -36,6 +36,8 @@ export const createOrderSchema = z
       .email("Enter a valid email address.")
       .max(254, "Email address is too long.")
       .transform((value) => value.toLowerCase()),
+    asset: z.string().trim().min(1).max(16).optional(),
+    network: z.string().trim().min(1).max(16).optional(),
   })
   .strict();
 
@@ -195,3 +197,93 @@ export const gmailTestSchema = z
     gmailAppPassword: z.string().max(64).optional(),
   })
   .strict();
+
+// --- MEmu / uiautomator2 worker fleet ---
+
+export const workerHeartbeatSchema = z
+  .object({
+    workerId: z.string().trim().min(1).max(64),
+    instanceName: z.string().trim().max(120).optional(),
+    status: z.enum(["idle", "busy", "held", "paused", "error", "starting"]).default("idle"),
+    currentOrderId: z.string().trim().min(1).max(64).nullable().optional(),
+    memuAddr: z.string().trim().max(120).optional(),
+    adbConnected: z.boolean().optional(),
+    memuVmState: z.string().trim().max(80).optional(),
+    version: z.string().trim().max(40).optional(),
+    meta: z.record(z.unknown()).optional(),
+    claim: z.boolean().optional(),
+    skipOrderIds: z.array(z.string().trim().min(1).max(64)).max(50).optional(),
+  })
+  .strict();
+
+export const workerDeliverSchema = z
+  .object({
+    workerId: z.string().trim().min(1).max(64),
+    orderId: z.string().trim().min(1).max(64),
+    deliveryPayload: z
+      .string()
+      .trim()
+      .min(1, "deliveryPayload is required.")
+      .max(4000, "deliveryPayload is too long."),
+    note: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
+export const workerHoldSchema = z
+  .object({
+    workerId: z.string().trim().min(1).max(64),
+    orderId: z.string().trim().min(1).max(64),
+    reason: z.string().trim().min(1, "reason is required.").max(1000),
+    screenshotPath: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+// --- External payment gateways (SHKeeper / NOWPayments) ---
+
+export const shkeeperWebhookSchema = z
+  .object({
+    external_id: z.union([z.string(), z.number()]).transform(String),
+    crypto: z.string().trim().min(1).max(40),
+    addr: z.string().max(200).optional(),
+    fiat: z.string().max(10).optional(),
+    balance_crypto: z.string().trim().max(64).optional(),
+    balance_fiat: z.string().trim().max(64).optional(),
+    fee_percent: z.string().max(16).optional(),
+    overpaid_fiat: z.string().max(32).optional(),
+    paid: z.boolean().optional(),
+    status: z.string().max(32).optional(),
+    transactions: z
+      .array(
+        z
+          .object({
+            txid: z.string().trim().min(1).max(200),
+            amount_crypto: z.string().trim().max(64).optional(),
+            amount: z.string().trim().max(64).optional(),
+            trigger: z.boolean().optional(),
+            crypto: z.string().max(40).optional(),
+          })
+          .passthrough(),
+      )
+      .max(100)
+      .optional()
+      .default([]),
+  })
+  .passthrough();
+
+export const nowpaymentsIpnSchema = z
+  .object({
+    payment_id: z.union([z.string(), z.number()]).transform(String).optional(),
+    payment_status: z.string().trim().min(1).max(40),
+    pay_address: z.string().max(200).optional(),
+    price_amount: z.union([z.string(), z.number()]).optional(),
+    price_currency: z.string().max(10).optional(),
+    pay_currency: z.string().trim().min(1).max(40).optional(),
+    pay_amount: z.union([z.string(), z.number()]).optional(),
+    actually_paid: z.union([z.string(), z.number()]).optional(),
+    order_id: z.union([z.string(), z.number()]).transform(String).optional(),
+    order_description: z.string().max(500).optional(),
+    payin_hash: z.string().trim().max(200).optional(),
+    outcome_amount: z.union([z.string(), z.number()]).optional(),
+    outcome_currency: z.string().max(40).optional(),
+  })
+  .passthrough();

@@ -83,11 +83,17 @@ model Order {
   // Live orders share the operator's wallet address and are matched by their
   // unique exact LTC amount; sandbox orders get a unique tltc1 address.
   ltcAddress            String
-  // "sandbox" (mock provider) or "live" (real Litecoin wallet watcher)
+  // "sandbox" (mock provider) or "live" (real rail / external gateway)
   paymentMode           String               @default("sandbox")
+  // Which provider quoted the order (mock | live | shkeeper | nowpayments)
+  // and the explicit (asset, network) pair locked into the quote.
+  paymentProvider       String               @default("mock")
+  paymentAsset          String               @default("LTC")
+  paymentNetwork        String               @default("LTC")
+  providerPaymentId     String?
   expectedLtcAmount     Decimal
   receivedLtcAmount     Decimal              @default(0)
-  txid                  String?              @unique
+  txid                  String?
   confirmations         Int                  @default(0)
   requiredConfirmations Int                  @default(2)
   quoteUsdCents         Int
@@ -101,12 +107,14 @@ model Order {
   logs                  FulfillmentLog[]
   paymentTransactions   PaymentTransaction[]
   purchaseAttempts      PurchaseAttempt[]
+  lease                 OrderLease?
 
   @@index([status])
   @@index([ltcAddress])
   @@index([buyerEmail])
   @@index([expiresAt])
   @@index([itemSku])
+  @@index([txid])
 }
 
 model FulfillmentLog {
@@ -121,11 +129,15 @@ model FulfillmentLog {
   @@index([orderId])
 }
 
-// Ledger of observed LTC transactions. The unique txid is the idempotency key
-// that prevents the same transaction from crediting more than one order.
+// Ledger of observed payment transactions. The composite unique key
+// (provider, network, txid) is the idempotency guard against double-crediting.
 model PaymentTransaction {
   id            String   @id @default(cuid())
-  txid          String   @unique
+  // Idempotency key is (provider, network, txid): the same txid value may
+  // exist on different chains/providers without colliding.
+  txid          String
+  provider      String   @default("ltc")
+  network       String   @default("LTC")
   orderId       String
   order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   address       String
@@ -135,7 +147,9 @@ model PaymentTransaction {
   firstSeenAt   DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  @@unique([provider, network, txid])
   @@index([orderId])
+  @@index([txid])
 }
 
 // ── Automated Discord gift fulfillment ─────────────────────────────────────
@@ -175,4 +189,39 @@ model PurchaseAttempt {
 
   @@index([orderId])
   @@index([status])
+}
+
+// --- RDP / MEmu worker fleet ---
+
+// Latest heartbeat reported by a Python uiautomator2 worker on the RDP host.
+model WorkerHeartbeat {
+  workerId        String   @id
+  instanceName    String?
+  status          String   @default("idle")
+  currentOrderId  String?
+  memuAddr        String?
+  adbConnected    Boolean  @default(false)
+  memuVmState     String?
+  version         String?
+  meta            String?
+  startedAt       DateTime?
+  lastSeenAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([lastSeenAt])
+}
+
+// Short-lived exclusive claim on a paid order so two workers never fulfill the
+// same order. A worker renews its lease with each heartbeat.
+model OrderLease {
+  orderId     String   @id
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  workerId    String
+  leasedUntil DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workerId])
+  @@index([leasedUntil])
 }
