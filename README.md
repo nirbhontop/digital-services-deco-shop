@@ -251,7 +251,7 @@ All secrets are read server-side from `.env`; `.env` is git-ignored and
 
 | Variable | Description |
 | --- | --- |
-| `ADMIN_USERNAME` | Operator console login (e.g. `digitalservice`). |
+| `ADMIN_USERNAME` | Operator console login (configured in `.env`). |
 | `ADMIN_PASSWORD` | Operator console password. **Next.js expands `$` in `.env`** — escape literal dollars as `\$` (e.g. `ADMIN_PASSWORD='N190PPlo\$\$1212'`). |
 | `ADMIN_SESSION_SECRET` | ≥ 32 chars; signs the httpOnly admin session cookie. |
 
