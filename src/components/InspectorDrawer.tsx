@@ -16,8 +16,7 @@ import {
   BUNDLE_ROLE_LABELS,
   DEFAULT_IDENTITY,
   NEUTRAL_AVATAR_COLORS,
-  applyItemToStack,
-  emptyProfileStack,
+  buildPreviewStack,
   type ProfileContext,
   type ProfileIdentity,
   type ProfileStack,
@@ -38,7 +37,6 @@ import {
 interface InspectorDrawerProps {
   item: ShopItemDTO;
   identity: ProfileIdentity;
-  stack: ProfileStack;
   context: ProfileContext;
   playing: boolean;
   onClose: () => void;
@@ -86,13 +84,13 @@ function isDefaultIdentity(identity: ProfileIdentity): boolean {
 }
 
 /**
- * Right-hand live Profile Customizer. Opens for any collectible, keeps the
- * try-on stack across items, traps focus, supports Escape and restores focus.
+ * Right-hand live Profile Customizer. Shows only the selected collectible (or
+ * the pieces belonging to the selected bundle), traps focus, supports Escape
+ * and restores focus.
  */
 export function InspectorDrawer({
   item,
   identity,
-  stack,
   context,
   playing,
   onClose,
@@ -246,20 +244,18 @@ export function InspectorDrawer({
     onIdentityChange(DEFAULT_IDENTITY);
   }, [onIdentityChange]);
 
-  // Bundles always preview their own pieces (never leftovers from earlier
-  // try-ons). Full bundles that ship both a profile frame and a profile
-  // effect use the tall framed profile stage instead of the compact popout.
-  const bundleStack = useMemo(
-    () => applyItemToStack(emptyProfileStack(), item, []),
-    [item],
-  );
+  // Every item previews in isolation: only the selected collectible (or the
+  // pieces shipped inside the selected bundle) is rendered, never leftovers
+  // from previously opened items. Full bundles that ship both a profile frame
+  // and a profile effect use the tall framed profile stage instead of the
+  // compact popout.
+  const previewStack = useMemo(() => buildPreviewStack(item), [item]);
   const isFramePreview =
     item.category === "PROFILE_FRAME" && Boolean(item.frame);
-  const bundleFrame = bundleStack.frame?.frame ?? null;
-  const bundleEffect = bundleStack.effect?.assetUrl ? bundleStack.effect : null;
+  const bundleFrame = previewStack.frame?.frame ?? null;
+  const bundleEffect = previewStack.effect?.assetUrl ? previewStack.effect : null;
   const isFullBundlePreview =
     item.category === "BUNDLE" && Boolean(bundleFrame && bundleEffect);
-  const previewStack = item.category === "BUNDLE" ? bundleStack : stack;
 
   const orderLine = formatOrderLine(item);
   const payableWithLtc =
@@ -392,10 +388,10 @@ export function InspectorDrawer({
               <div className="relative mx-auto w-full max-w-[264px] py-1">
                 <FrameProfilePreview
                   frame={bundleFrame}
-                  banner={bundleStack.banner}
-                  decoration={bundleStack.decoration}
+                  banner={previewStack.banner}
+                  decoration={previewStack.decoration}
                   effect={bundleEffect}
-                  nameplate={context === "server" ? bundleStack.nameplate : null}
+                  nameplate={context === "server" ? previewStack.nameplate : null}
                   identity={identity}
                   playing={playing}
                   accentColor={item.accentColor}

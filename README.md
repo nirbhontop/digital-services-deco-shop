@@ -58,7 +58,8 @@ underneath it.
   drawer. Filtering runs synchronously on the current input with no deferred
   transition, entrance stagger or opacity dip; searching deep in the catalogue
   snaps the results back to the top of the catalogue instantly.
-- Inspector / preview: stack collectibles on a live profile, copy a formatted
+- Inspector / preview: each collectible previews solo on a live profile (a
+  bundle previews only its own included pieces), copy a formatted
   order line (`Name | SKU | Price`), and **Buy with LTC** at the mapped price in
   the champagne-gold primary style shared with checkout and Help Center.
 - Help Center (`/help`) uses the same midnight-gold hero, glass **Vault

@@ -144,7 +144,7 @@ export function pieceFromShopItem(item: ShopItemDTO): PreviewPiece {
   };
 }
 
-export function pieceFromBundleItem(piece: BundleItemDTO): PreviewPiece {
+function pieceFromBundleItem(piece: BundleItemDTO): PreviewPiece {
   return {
     skuId: piece.skuId,
     name: piece.name,
@@ -158,15 +158,12 @@ export function pieceFromBundleItem(piece: BundleItemDTO): PreviewPiece {
 }
 
 /**
- * Applies a clicked catalogue item to the try-on stack. Bundles fill every
- * slot they contain, including profile frames when the bundle ships one.
+ * Builds a fresh, isolated preview for one catalogue item. A single
+ * collectible fills only its own slot; a bundle renders its own included
+ * pieces. Nothing is carried over from previously viewed items.
  */
-export function applyItemToStack(
-  stack: ProfileStack,
-  item: ShopItemDTO,
-  catalog: readonly ShopItemDTO[],
-): ProfileStack {
-  const next: ProfileStack = { ...stack };
+export function buildPreviewStack(item: ShopItemDTO): ProfileStack {
+  const next = emptyProfileStack();
 
   if (item.category === "AVATAR_DECORATION") {
     next.decoration = pieceFromShopItem(item);
@@ -190,24 +187,16 @@ export function applyItemToStack(
       else if (piece.role === "nameplate") next.nameplate = pieceFromBundleItem(piece);
     }
     if (item.backdropUrl) {
-      const bannerItem = catalog.find(
-        (candidate) =>
-          candidate.category === "BANNER" &&
-          (candidate.assetUrl === item.backdropUrl ||
-            candidate.collection === item.collection),
-      );
-      next.banner = bannerItem
-        ? pieceFromShopItem(bannerItem)
-        : {
-            skuId: null,
-            name: `${item.collection} Banner`,
-            assetUrl: item.backdropUrl,
-            animatedAssetUrl: null,
-            animatedAssetKind: null,
-            palette: null,
-            paletteLabel: null,
-            frame: null,
-          };
+      next.banner = {
+        skuId: null,
+        name: `${item.collection} Banner`,
+        assetUrl: item.backdropUrl,
+        animatedAssetUrl: null,
+        animatedAssetKind: null,
+        palette: null,
+        paletteLabel: null,
+        frame: null,
+      };
     }
   }
 

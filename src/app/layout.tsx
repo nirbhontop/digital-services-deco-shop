@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     default: `${BRAND.name} — Discord Collectibles`,
     template: `%s · ${BRAND.name}`,
   },
-  description: `Preview avatar decorations, profile effects, nameplates, collection frames and bundles on a live Discord-style profile. Compare official prices with custom mapped prices and pay with Litecoin at ${BRAND.name}.`,
+  description: `Preview avatar decorations, profile effects, nameplates, profile frames and bundles on a live Discord-style profile. Compare official prices with custom mapped prices and pay with Litecoin at ${BRAND.name}.`,
   applicationName: BRAND.name,
   keywords: [
     "Discord Collectibles",
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: `${BRAND.name} — Discord Collectibles`,
     description:
-      "Live Discord-style previews for real collectibles: stack a decoration, frame, effect and nameplate, then pay with Litecoin.",
+      "Live Discord-style previews for real collectibles: view a decoration, frame, effect or nameplate solo, then pay with Litecoin.",
     type: "website",
     siteName: BRAND.name,
   },

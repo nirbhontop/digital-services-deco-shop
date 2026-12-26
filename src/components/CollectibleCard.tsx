@@ -3,7 +3,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import clsx from "clsx";
 import {
-  applyItemToStack,
+  buildPreviewStack,
   avatarFromIdentity,
   emptyProfileStack,
   pieceFromShopItem,
@@ -51,7 +51,7 @@ export function CollectibleCard({
     [item],
   );
   const bundleStack = useMemo<ProfileStack>(
-    () => applyItemToStack(emptyProfileStack(), item, []),
+    () => buildPreviewStack(item),
     [item],
   );
   const frameStack = useMemo<ProfileStack>(

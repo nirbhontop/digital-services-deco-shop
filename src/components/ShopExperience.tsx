@@ -19,11 +19,8 @@ import { CATEGORY_META, SHOP_CATEGORIES, type ShopCategory } from "@/lib/constan
 import { formatRelativeTime } from "@/lib/time";
 import {
   DEFAULT_IDENTITY,
-  applyItemToStack,
-  emptyProfileStack,
   type ProfileContext,
   type ProfileIdentity,
-  type ProfileStack,
 } from "@/lib/preview";
 import type { ItemsResponse, PriceRuleDTO, ShopItemDTO } from "@/lib/types";
 import { CheckoutDialog } from "./CheckoutDialog";
@@ -127,7 +124,6 @@ export function ShopExperience({
   const [selectedItem, setSelectedItem] = useState<ShopItemDTO | null>(null);
   const [checkoutItem, setCheckoutItem] = useState<ShopItemDTO | null>(null);
   const [identity, setIdentity] = useState<ProfileIdentity>(DEFAULT_IDENTITY);
-  const [stack, setStack] = useState<ProfileStack>(emptyProfileStack);
   const [context, setContext] = useState<ProfileContext>("main");
   const [playing, setPlaying] = useState(true);
 
@@ -611,23 +607,17 @@ export function ShopExperience({
     setCompareOfficial(true);
   }, [resetPaging]);
 
-  const handleOpen = useCallback(
-    (item: ShopItemDTO) => {
-      setSelectedItem(item);
-      setStack((current) => applyItemToStack(current, item, catalog));
+  const handleOpen = useCallback((item: ShopItemDTO) => {
+    setSelectedItem(item);
 
-      const includesNameplate =
-        item.category === "NAMEPLATE" ||
-        (item.category === "BUNDLE" &&
-          item.bundleItems.some(
-            (piece) => piece.role === "nameplate" && piece.assetUrl,
-          ));
-      if (includesNameplate) {
-        setContext("server");
-      }
-    },
-    [catalog],
-  );
+    const includesNameplate =
+      item.category === "NAMEPLATE" ||
+      (item.category === "BUNDLE" &&
+        item.bundleItems.some(
+          (piece) => piece.role === "nameplate" && piece.assetUrl,
+        ));
+    setContext(includesNameplate ? "server" : "main");
+  }, []);
 
   const handleCloseInspector = useCallback(() => {
     setSelectedItem(null);
@@ -994,7 +984,7 @@ export function ShopExperience({
                 {
                   step: "01",
                   title: "Pick your deco",
-                  copy: "Browse real previews of every collectible type, stack them on a live Discord-style profile, and check the saving against Discord's price.",
+                  copy: "Browse real previews of every collectible type, view each one on its own live Discord-style profile, and check the saving against Discord's price.",
                 },
                 {
                   step: "02",
@@ -1103,7 +1093,6 @@ export function ShopExperience({
           key={selectedItem.skuId}
           item={selectedItem}
           identity={identity}
-          stack={stack}
           context={context}
           playing={playing}
           onClose={handleCloseInspector}
