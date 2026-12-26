@@ -5,6 +5,10 @@
 @layer base {
   :root {
     color-scheme: dark;
+    --gold: #f2c66d;
+    --gold-bright: #ffe1a6;
+    --gold-deep: #c9973b;
+    --ink: #f7f2e6;
   }
 
   * {
@@ -12,32 +16,34 @@
   }
 
   html {
-    background-color: #0d0a14;
+    background-color: #05070f;
+    scroll-behavior: smooth;
   }
 
   body {
-    background-color: #0d0a14;
+    background-color: #05070f;
     background-image:
       radial-gradient(
-        1100px 620px at 8% -10%,
-        rgba(168, 85, 247, 0.2),
+        1100px 560px at 50% -12%,
+        rgba(242, 198, 109, 0.17),
+        transparent 64%
+      ),
+      radial-gradient(
+        860px 520px at 102% 4%,
+        rgba(62, 99, 221, 0.16),
         transparent 62%
       ),
       radial-gradient(
-        900px 540px at 96% -12%,
-        rgba(217, 70, 239, 0.13),
-        transparent 58%
+        960px 620px at -6% 92%,
+        rgba(242, 198, 109, 0.07),
+        transparent 62%
       ),
-      radial-gradient(
-        900px 520px at 50% 110%,
-        rgba(124, 58, 237, 0.12),
-        transparent 60%
-      );
+      linear-gradient(180deg, #060811 0%, #05070f 46%, #070a14 100%);
     background-attachment: fixed;
-    color: #f4f1fa;
+    color: #f7f2e6;
     font-family:
-      "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system,
-      sans-serif;
+      "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter Variable",
+      "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
     font-feature-settings:
       "cv02" 1,
       "cv03" 1,
@@ -49,8 +55,8 @@
   }
 
   ::selection {
-    background: rgba(168, 85, 247, 0.45);
-    color: #ffffff;
+    background: rgba(242, 198, 109, 0.35);
+    color: #fffaf0;
   }
 
   button,
@@ -68,15 +74,140 @@
   }
 
   select option {
-    background-color: #1f192c;
-    color: #f4f1fa;
+    background-color: #131c31;
+    color: #f7f2e6;
   }
 }
 
-@layer utilities {
-  /* Size text in cqw units relative to a card/container width. */
-  .cq {
-    container-type: inline-size;
+@layer components {
+  .font-display {
+    font-family:
+      "Sora Variable", "Sora", "Plus Jakarta Sans Variable",
+      "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  /* Midnight glass used by the header, toolbar and floating rails. */
+  .glass-panel {
+    background:
+      linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.05) 0%,
+        rgba(255, 255, 255, 0.015) 36%,
+        rgba(255, 255, 255, 0.01) 100%
+      ),
+      rgba(9, 14, 27, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .glass-bar {
+    background: rgba(7, 11, 22, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  /* Art-deco sunburst rays fanned out behind the hero showcase. */
+  .hero-rays {
+    background:
+      repeating-conic-gradient(
+        from 236deg at 78% 46%,
+        rgba(242, 198, 109, 0.11) 0deg 1.4deg,
+        transparent 1.4deg 11deg
+      );
+    -webkit-mask-image: radial-gradient(
+      circle at 78% 46%,
+      black 0%,
+      rgba(0, 0, 0, 0.55) 34%,
+      transparent 66%
+    );
+    mask-image: radial-gradient(
+      circle at 78% 46%,
+      black 0%,
+      rgba(0, 0, 0, 0.55) 34%,
+      transparent 66%
+    );
+  }
+
+  /* Subtle gold dot grid on the far left of the hero. */
+  .hero-dots {
+    background-image: radial-gradient(
+      rgba(242, 198, 109, 0.22) 1px,
+      transparent 1px
+    );
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(
+      ellipse 62% 60% at 22% 48%,
+      black 0%,
+      transparent 74%
+    );
+    mask-image: radial-gradient(
+      ellipse 62% 60% at 22% 48%,
+      black 0%,
+      transparent 74%
+    );
+  }
+
+  .gold-text-gradient {
+    background: linear-gradient(
+      102deg,
+      #fff6e2 0%,
+      #ffe1a6 34%,
+      #f2c66d 66%,
+      #d9a441 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .gold-button {
+    background: linear-gradient(180deg, #ffe1a6 0%, #f2c66d 52%, #d9a441 100%);
+    color: #171006;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.45) inset,
+      0 12px 28px -12px rgba(242, 198, 109, 0.65);
+  }
+
+  .gold-button:hover {
+    filter: brightness(1.06);
+  }
+
+  .skeleton {
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0.035) 20%,
+      rgba(242, 198, 109, 0.12) 40%,
+      rgba(255, 255, 255, 0.035) 60%
+    );
+    background-size: 200% 100%;
+    animation: shimmer 1.7s linear infinite;
+  }
+
+  .card-media-stage {
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* soft gold sheen that sweeps across a card tile on hover */
+  .card-sheen {
+    pointer-events: none;
+    position: absolute;
+    inset: -40% -60%;
+    background: linear-gradient(
+      105deg,
+      transparent 42%,
+      rgba(255, 236, 190, 0.16) 50%,
+      transparent 58%
+    );
+    transform: translateX(-70%);
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 25;
+  }
+
+  .group:hover .card-sheen {
+    transform: translateX(70%);
   }
 
   .no-scrollbar {
@@ -86,6 +217,13 @@
 
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+}
+
+@layer utilities {
+  /* Size text in cqw units relative to a card/container width. */
+  .cq {
+    container-type: inline-size;
   }
 
   .nice-scrollbar {
@@ -117,9 +255,29 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   .animate-backdrop-in,
   .animate-drawer-in,
-  .animate-fade-in {
+  .animate-fade-in,
+  .animate-card-rise,
+  .animate-float-slow,
+  .animate-spin-slow,
+  .animate-shimmer,
+  .animate-pulse-dot,
+  .animate-toast-in,
+  .animate-glow-ring {
     animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .skeleton {
+    animation: none !important;
+  }
+
+  .card-sheen {
+    display: none;
   }
 }

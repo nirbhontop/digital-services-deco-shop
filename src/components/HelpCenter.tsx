@@ -68,25 +68,30 @@ export function HelpCenter() {
   return (
     <div className="mx-auto w-full max-w-[1060px] px-4 pb-16 pt-8 sm:px-6">
       {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-blurple/25 bg-gradient-to-br from-[#241738] via-[#171022] to-[#120d1b] px-5 py-7 sm:px-8 sm:py-9">
+      <section className="relative overflow-hidden rounded-3xl border border-gold/25 bg-gradient-to-br from-[#1a1408] via-[#0b1120] to-[#070a14] px-5 py-7 shadow-[0_40px_90px_-50px_rgba(0,0,0,0.95)] sm:px-8 sm:py-9">
+        <div aria-hidden="true" className="hero-rays pointer-events-none absolute inset-0 opacity-80" />
+        <div aria-hidden="true" className="hero-dots pointer-events-none absolute inset-0 opacity-70" />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-blurple/30 blur-3xl"
+          className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-gold/25 blur-3xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-36 left-1/3 h-72 w-72 rounded-full bg-plum-fuchsia/20 blur-3xl"
+          className="pointer-events-none absolute -bottom-36 left-1/3 h-72 w-72 rounded-full bg-[#3E63DD]/15 blur-3xl"
         />
         <div className="relative flex flex-col gap-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-[560px]">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-plum/30 bg-blurple/[0.14] px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#e2d4ff]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/35 bg-gold/[0.09] px-3 py-1 text-[10.5px] font-bold uppercase tracking-[0.14em] text-gold-bright">
               <HelpIcon className="h-3.5 w-3.5" />
               Help Center
             </span>
-            <h1 className="mt-3.5 text-[30px] font-extrabold leading-[1.08] tracking-[-0.025em] text-white sm:text-[38px]">
-              Need a hand with your collectible?
+            <h1 className="mt-3.5 font-display text-[30px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#fbf8f0] sm:text-[38px]">
+              Need a hand with your{" "}
+              <span className="gold-text-gradient font-serif text-[1.14em] font-normal italic tracking-[-0.01em]">
+                collectible?
+              </span>
             </h1>
-            <p className="mt-3 max-w-[500px] text-[13.5px] leading-relaxed text-[#c9c0dc]">
+            <p className="mt-3 max-w-[500px] text-[13.5px] leading-relaxed text-[#c4c9d6]">
               Quick guides for paying with Litecoin, tracking an order and
               claiming your Discord gift — plus a direct line to the{" "}
               {BRAND.name} team on Discord.
@@ -96,7 +101,7 @@ export function HelpCenter() {
                 href={BRAND.supportServerUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-10 items-center gap-2 rounded-xl bg-gradient-to-r from-blurple to-plum-fuchsia px-4 text-[13px] font-semibold text-white shadow-[0_6px_24px_rgba(139,92,246,0.4)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum focus-visible:ring-offset-2 focus-visible:ring-offset-[#171022]"
+                className="gold-button inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1120]"
               >
                 <ChatIcon className="h-4 w-4" />
                 Join the support server
@@ -104,7 +109,7 @@ export function HelpCenter() {
               </a>
               <Link
                 href="/"
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[13px] font-semibold text-[#e8e1f5] transition hover:border-white/[0.2] hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70"
+                className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[13px] font-semibold text-[#f4f1ea] transition hover:border-gold/35 hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
               >
                 Back to the shop
                 <ArrowRightIcon className="h-3.5 w-3.5" />
@@ -113,19 +118,19 @@ export function HelpCenter() {
           </div>
 
           {/* Owner card */}
-          <aside className="w-full shrink-0 rounded-2xl border border-white/[0.09] bg-[#0d0a14]/70 p-4 backdrop-blur sm:w-[300px]">
+          <aside className="w-full shrink-0 rounded-2xl border border-white/[0.09] bg-[#070b16]/75 p-4 shadow-[0_24px_60px_-36px_rgba(0,0,0,0.95)] backdrop-blur sm:w-[300px]">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
                 Shop owner
               </p>
-              <ShieldIcon className="h-4 w-4 text-plum" />
+              <ShieldIcon className="h-4 w-4 text-gold" />
             </div>
             <div className="mt-3 flex items-center gap-3">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-plum via-blurple to-[#6d28d9] text-[13px] font-black text-white shadow-[0_4px_16px_rgba(139,92,246,0.45)]">
+              <span className="gold-button flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-[13px] font-black">
                 DS
               </span>
               <div className="min-w-0">
-                <p className="text-[13.5px] font-bold text-white">
+                <p className="text-[13.5px] font-bold text-[#fbf8f0]">
                   {BRAND.company}
                 </p>
                 <p className="text-[11.5px] text-muted">Owner · Discord</p>
@@ -135,7 +140,7 @@ export function HelpCenter() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-subtle">
                 Owner user ID
               </p>
-              <p className="mt-1 break-all font-mono text-[13px] font-semibold text-[#ece4ff]">
+              <p className="mt-1 break-all font-mono text-[13px] font-semibold text-gold-bright">
                 {BRAND.ownerDiscordId}
               </p>
             </div>
@@ -154,7 +159,7 @@ export function HelpCenter() {
               href={BRAND.supportServerUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-2 font-mono text-[11px] text-[#c9c0dc] transition hover:border-blurple/40 hover:text-white"
+              className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-2 font-mono text-[11px] text-[#c7ccd8] transition hover:border-gold/40 hover:text-gold-bright"
             >
               <span className="truncate">{BRAND.supportServerUrl}</span>
               <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" />
@@ -164,12 +169,12 @@ export function HelpCenter() {
       </section>
 
       {/* Quick steps */}
-      <section className="mt-8" aria-labelledby="help-steps-heading">
+      <section className="mt-9" aria-labelledby="help-steps-heading">
         <div className="flex items-center gap-2">
-          <SparkleIcon className="h-4 w-4 text-plum" />
+          <SparkleIcon className="h-4 w-4 text-gold" />
           <h2
             id="help-steps-heading"
-            className="text-[17px] font-bold tracking-[-0.01em] text-white"
+            className="font-display text-[19px] font-bold tracking-[-0.02em] text-[#fbf8f0]"
           >
             From checkout to gift link in four steps
           </h2>
@@ -178,12 +183,12 @@ export function HelpCenter() {
           {QUICK_STEPS.map((step, index) => (
             <li
               key={step.title}
-              className="rounded-2xl border border-white/[0.07] bg-surface/80 p-4"
+              className="group rounded-2xl border border-white/[0.07] bg-[#080d19]/70 p-4 transition-colors duration-300 hover:border-gold/30"
             >
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-plum to-blurple text-[12px] font-black text-white">
-                {index + 1}
+              <span className="gold-text-gradient font-serif text-[30px] italic leading-none">
+                {String(index + 1).padStart(2, "0")}
               </span>
-              <h3 className="mt-3 text-[13.5px] font-bold text-white">
+              <h3 className="mt-3.5 text-[13.5px] font-bold text-[#fbf8f0]">
                 {step.title}
               </h3>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
@@ -195,10 +200,13 @@ export function HelpCenter() {
       </section>
 
       {/* FAQ */}
-      <section className="mt-9" aria-labelledby="help-faq-heading">
+      <section className="mt-10" aria-labelledby="help-faq-heading">
+        <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-gold">
+          Good to know
+        </p>
         <h2
           id="help-faq-heading"
-          className="text-[17px] font-bold tracking-[-0.01em] text-white"
+          className="mt-1.5 font-display text-[22px] font-bold tracking-[-0.025em] text-[#fbf8f0]"
         >
           Frequently asked questions
         </h2>
@@ -206,18 +214,18 @@ export function HelpCenter() {
           {FAQS.map((faq) => (
             <details
               key={faq.q}
-              className="group rounded-2xl border border-white/[0.07] bg-surface/70 px-4 py-3.5 transition open:border-blurple/35 open:bg-[#1d162c]"
+              className="group rounded-2xl border border-white/[0.07] bg-[#080d19]/70 px-4 py-3.5 transition open:border-gold/35 open:bg-[#0d1322]"
             >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[13.5px] font-semibold text-[#f1ecfa] outline-none marker:hidden [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-[13.5px] font-semibold text-[#f3efe4] outline-none marker:hidden [&::-webkit-details-marker]:hidden">
                 <span>{faq.q}</span>
                 <span
                   aria-hidden="true"
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.04] text-[15px] font-medium text-plum transition group-open:rotate-45 group-open:border-blurple/50 group-open:bg-blurple/20"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-white/[0.09] bg-white/[0.04] text-[15px] font-medium text-gold transition group-open:rotate-45 group-open:border-gold/50 group-open:bg-gold/15"
                 >
                   +
                 </span>
               </summary>
-              <p className="mt-2.5 max-w-[820px] text-[13px] leading-relaxed text-[#c1b8d3]">
+              <p className="mt-2.5 max-w-[820px] text-[13px] leading-relaxed text-[#b9bfce]">
                 {faq.a}
               </p>
             </details>
@@ -226,9 +234,9 @@ export function HelpCenter() {
       </section>
 
       {/* Still stuck */}
-      <section className="mt-9 flex flex-col items-start justify-between gap-4 rounded-2xl border border-blurple/25 bg-blurple/[0.08] px-5 py-5 sm:flex-row sm:items-center">
+      <section className="mt-9 flex flex-col items-start justify-between gap-4 rounded-2xl border border-gold/25 bg-gold/[0.055] px-5 py-5 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-[15px] font-bold text-white">
+          <h2 className="font-display text-[16px] font-bold tracking-[-0.015em] text-[#fbf8f0]">
             Still stuck? Bring your order number.
           </h2>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
@@ -240,7 +248,7 @@ export function HelpCenter() {
           href={BRAND.supportServerUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-gradient-to-r from-blurple to-plum-fuchsia px-4 text-[13px] font-semibold text-white shadow-[0_6px_22px_rgba(139,92,246,0.35)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-plum focus-visible:ring-offset-2 focus-visible:ring-offset-base"
+          className="gold-button inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
           <ChatIcon className="h-4 w-4" />
           Open Discord

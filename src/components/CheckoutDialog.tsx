@@ -119,10 +119,10 @@ export function CheckoutDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="checkout-title"
-        className="relative max-h-[92vh] w-full max-w-[440px] overflow-y-auto rounded-t-2xl border border-white/[0.08] bg-surface shadow-popover animate-fade-in sm:rounded-2xl"
+        className="relative max-h-[92vh] w-full max-w-[440px] overflow-y-auto rounded-t-2xl border border-gold/15 bg-[#0a1020] shadow-popover animate-fade-in sm:rounded-2xl"
       >
         <div className="flex items-start gap-3 border-b border-white/[0.07] px-5 py-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.07] bg-[#14101d]">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-gold/20 bg-[#070b16]">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={item.assetUrl}
@@ -131,12 +131,12 @@ export function CheckoutDialog({
             />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+            <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-gold/85">
               Checkout · {item.categoryLabel} · {item.collection}
             </p>
             <h2
               id="checkout-title"
-              className="mt-1 truncate text-[18px] font-bold leading-tight tracking-[-0.01em] text-white"
+              className="mt-1 truncate font-display text-[18px] font-bold leading-tight tracking-[-0.02em] text-[#fbf8f0]"
             >
               {item.name}
             </h2>
@@ -146,24 +146,24 @@ export function CheckoutDialog({
             type="button"
             onClick={onClose}
             aria-label="Close checkout"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/[0.06] hover:text-white"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
           >
             <CloseIcon className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="px-5 py-5">
-          <div className="flex items-baseline justify-between gap-4 rounded-xl border border-white/[0.07] bg-[#14101d] px-4 py-3">
+          <div className="flex items-baseline justify-between gap-4 rounded-xl border border-gold/20 bg-[#070b16] px-4 py-3">
             <span className="text-[12.5px] font-medium text-muted">
               Today&rsquo;s price
             </span>
             <span className="flex items-baseline gap-2">
               {showOfficialStrike && (
-                <span className="text-[12px] tabular-nums text-subtle line-through">
+                <span className="text-[12px] tabular-nums text-subtle line-through decoration-[#667089]">
                   {item.price.officialDisplay}
                 </span>
               )}
-              <span className="text-[24px] font-bold leading-none tabular-nums text-white">
+              <span className="font-display text-[24px] font-bold leading-none tabular-nums text-gold-bright">
                 {item.price.display}
               </span>
             </span>
@@ -189,7 +189,7 @@ export function CheckoutDialog({
                 onChange={(event) => setEmail(event.target.value)}
                 aria-invalid={fieldError ? true : undefined}
                 aria-describedby={fieldError ? "checkout-email-error" : "checkout-email-hint"}
-                className="mt-2 h-11 w-full rounded-lg border border-white/[0.08] bg-[#14101d] px-3 text-[14px] text-white outline-none transition placeholder:text-subtle focus:border-blurple/70 focus:ring-2 focus:ring-blurple/20"
+                className="mt-2 h-11 w-full rounded-xl border border-white/[0.09] bg-[#070b16] px-3 text-[14px] text-[#fbf8f0] outline-none transition placeholder:text-subtle focus:border-gold/60 focus:ring-2 focus:ring-gold/15"
               />
               {fieldError ? (
                 <p
@@ -218,7 +218,7 @@ export function CheckoutDialog({
               <button
                 type="submit"
                 disabled={submitting}
-                className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blurple px-5 text-[14px] font-semibold text-white transition hover:bg-blurple-hover active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+                className="gold-button mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-[14px] font-bold transition active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submitting ? "Reserving quote…" : "Reserve LTC quote"}
                 <ArrowRightIcon className="h-4 w-4" />

@@ -398,19 +398,19 @@ export function InspectorDrawer({
         {/* Header */}
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blurple/15 text-[#c9cdfb]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gold/15 text-gold-bright">
               <SlidersIcon className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2
                   id="inspector-title"
-                  className="truncate text-[15px] font-semibold leading-5 text-white"
+                  className="truncate font-display text-[15px] font-bold leading-5 text-[#fbf8f0]"
                 >
                   Profile Customizer
                 </h2>
                 {item.isNew && (
-                  <span className="inline-flex shrink-0 items-center rounded-[4px] bg-blurple px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.06em] text-white">
+                  <span className="inline-flex shrink-0 items-center rounded-[4px] bg-gradient-to-b from-[#ffe5ae] to-[#dfa948] px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-[0.06em] text-[#1a1205]">
                     New
                   </span>
                 )}
@@ -624,7 +624,7 @@ export function InspectorDrawer({
                               className={clsx(
                                 "flex items-center gap-2 rounded-lg border p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70",
                                 !piece
-                                  ? "border-blurple bg-blurple/10"
+                                  ? "border-gold/70 bg-gold/10"
                                   : "border-white/[0.06] bg-[#232428] hover:border-white/[0.14] hover:bg-raised",
                               )}
                             >
@@ -647,7 +647,7 @@ export function InspectorDrawer({
                                   className={clsx(
                                     "flex min-w-0 items-center gap-2 rounded-lg border p-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70",
                                     selected
-                                      ? "border-blurple bg-blurple/10"
+                                      ? "border-gold/70 bg-gold/10"
                                       : "border-white/[0.06] bg-[#232428] hover:border-white/[0.14] hover:bg-raised",
                                   )}
                                 >
@@ -1002,10 +1002,10 @@ export function InspectorDrawer({
                   ? "Priced in Orbs — LTC checkout isn't available for this item."
                   : "No payable USD price set yet."
             }
-            className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blurple px-5 text-[14px] font-semibold text-white transition hover:bg-blurple-hover active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-blurple"
+            className="gold-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl px-5 text-[14px] font-bold transition active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-45"
           >
             Buy with LTC
-            <span className="rounded bg-black/20 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums">
+            <span className="rounded-md bg-black/15 px-1.5 py-0.5 text-[12px] font-bold tabular-nums">
               {item.price.display}
             </span>
           </button>

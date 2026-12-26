@@ -1,35 +1,61 @@
 # Digital Services Deco Shop — Discord Collectibles Storefront
 
-A full-stack Discord Collectibles showcase with a Discord-native storefront UI,
-custom mapped pricing, Litecoin-only checkout with live order tracking, an
-operator console, and optional automatic Discord gift fulfillment.
+A full-stack Discord Collectibles showcase with a New Year midnight-gala
+storefront, custom mapped pricing, Litecoin-only checkout with live order
+tracking, an operator console, and optional automatic Discord gift fulfillment.
 
-The frontend is the original Discord-style Deco UI (live previews for avatar
-decorations, profile effects, nameplates, profile frames, banners and bundles),
-with the checkout and back-office backend integrated underneath it.
+The frontend is a custom Sora / Plus Jakarta Sans / Instrument Serif storefront:
+inky navy surfaces, champagne-gold accents, glass panels, full-viewport
+particle field and collectible previews that auto-play while in view — with the
+checkout, Help Center and back-office backend integrated underneath it.
 
 ---
 
 ## Feature overview
 
-### Storefront (original Discord Deco UI, preserved)
+### Storefront (New Year midnight-gala theme)
 
 - Full seeded Discord collectibles catalogue: **2,027 items** (2,026 visible +
   1 hidden Chococat) across 112 collections, 6 categories:
   Avatar Decorations (777), Profile Effects (403), Nameplates (336), Profile
   Frames (91), Banners (110) and Bundles (310).
-- Discord-native previews:
-  - Avatar Decorations: circular avatar with oversized decoration, hover plays
-    the animated asset, Dark / Ash / Light / Custom Avatar modes.
+- **New Year redesign**: midnight-navy + champagne-gold palette, Sora display
+  typography, Instrument Serif italic accents, glass header/toolbar, sunburst
+  hero with a floating fan of featured collectibles, trust strip and a
+  fixed full-viewport particle canvas (champagne dust, twinkling stars,
+  confetti) running behind the whole page.
+- **Smooth loading**: route-level skeleton (`src/app/(storefront)/loading.tsx`),
+  shimmer placeholders when loading another batch, and client-side live
+  auto-refresh that polls `GET /api/items` every 60 s (plus on tab focus),
+  highlights fresh SKUs and shows a toast when new drops land.
+- **Auto-playing previews**: collectible animations play by themselves while
+  their card is in view (`useInView` + `IntersectionObserver`, 160 px
+  root margin) — no hover required. Static renders appear immediately; the
+  animated layer fades over once ready. `prefers-reduced-motion` pauses
+  autoplay.
+- Previews for every category:
+  - Avatar Decorations: circular avatar with oversized decoration, Dark / Ash /
+    Light / Custom Avatar modes.
   - Profile Effects: tall Discord profile card with the effect playing across
     the card.
   - Nameplates: member-list / chat row preview.
   - Banners & Bundles: Discord profile popout with bundled piece pills.
-- Category tabs, search by name/SKU, price-tier filter, sort, "NEW" badges for
-  items synced in the last 7 days, and the Inspector drawer.
+- **Manual load-more pagination**: the first batch shows **40 cards** (10 rows
+  at the 4-column desktop layout) with a **Load more collectibles** button at
+  the bottom; scrolling never auto-loads another batch. The footer stays
+  reachable and remaining count updates after each click.
+- **Instant search and filters**: category chips, live search by name/SKU,
+  price-tier filter, sort, "Compare official" toggle, Reset, and the Inspector
+  drawer. Filtering runs synchronously on the current input with no deferred
+  transition, entrance stagger or opacity dip; searching deep in the catalogue
+  snaps the results back to the top of the catalogue instantly.
 - Inspector / preview: stack collectibles on a live profile, copy a formatted
-  order line (`Name | SKU | Price`), and **Buy with LTC** at the mapped price.
-- Responsive dark Discord surfaces, custom fonts, no replaced layout.
+  order line (`Name | SKU | Price`), and **Buy with LTC** at the mapped price in
+  the champagne-gold primary style shared with checkout and Help Center.
+- Help Center (`/help`) uses the same midnight-gold hero, glass owner card,
+  four-step guide and FAQ accordion.
+- Responsive layout from 390 px mobile (single column, compact header) through
+  tablet and desktop 4-column masonry.
 
 ### Automatic catalogue fetch
 
@@ -52,8 +78,7 @@ with the checkout and back-office backend integrated underneath it.
 
 - Precedence: **per-item override (`customPriceOverrideCents`) → tier price
   rule (`PriceRule` for the item's official USD price) → official Discord price**.
-- 22 seeded tier rules and seeded overrides are intact (e.g. Doctor Doom
-  override `$4.25`, Aurora Winter Fox `$0.00`, hidden Chococat).
+- 22 seeded tier rules (`scripts/build-collectibles-data.mjs` + `prisma/data/collectibles.json` + `PriceRule` table) and seeded overrides are intact (e.g. Doctor Doom override `$4.25`, Aurora Winter Fox `$0.00`, hidden Chococat). Current tier grid: `$3.99→$1.05`, `$4.99→$1.35`, `$5.99→$1.65`, `$6.99→$1.90`, `$7.99→$2.30`, `$8.99→$2.70`, `$9.99→$3.00`, `$10.99→$3.25`, `$11.99→$3.50`, `$12.99→$3.60`, `$14.99→$3.95`, `$15.99→$4.10`, `$16.99→$4.70`, `$17.99→$5.20`, `$19.99→$6.25`, `$20.99→$6.75`, `$23.99→$7.80`, `$26.99→$9.95`, `$28.99→$11.00`, `$30.99→$12.05`, `$34.99→$14.20`, `$37.99→$15.80`.
 - Orbs-only and `$0.00` collectibles are not LTC-purchasable until an operator
   sets a positive USD price override.
 - Prices can be edited from the operator **Pricing** console (`/admin/pricing`)
@@ -130,7 +155,11 @@ below for the exact flow, configuration, and failure handling.
 ## Tech stack
 
 - Next.js 15 (App Router) + React 19 + TypeScript
-- Tailwind CSS 3 (Discord palette / original Deco styling)
+- Tailwind CSS 3 (New Year midnight-gold theme: `base`, `stage`, `panel`,
+  `gold`, `plum`, `ink` tokens)
+- `@fontsource-variable/sora`, `@fontsource-variable/plus-jakarta-sans`,
+  `@fontsource/instrument-serif`, `@fontsource-variable/inter`,
+  `@fontsource-variable/jetbrains-mono`
 - Prisma ORM + SQLite by default (`prisma/schema.prisma`)
 - Zod validation, `discord.js` bot, `nodemailer` (optional SMTP),
   `qrcode` for order QR codes
@@ -656,7 +685,8 @@ prisma/
   data/collectibles.json generated catalogue snapshot
 src/
   app/
-    page.tsx             storefront (original Deco UI)
+    (storefront)/page.tsx  New Year storefront + loading.tsx skeleton
+    help/page.tsx        themed Help Center
     order/[id]/page.tsx  live order tracking
     admin/login, admin/orders, admin/pricing, admin/settings
     api/items, api/orders, api/orders/[id], api/webhooks/ltc, api/dev/simulate
@@ -664,7 +694,8 @@ src/
     api/admin/orders/[id]/retry, items, items/[skuId], price-rules, sync,
     api/admin/settings, settings/wallet/test, settings/discord/test
   instrumentation.ts     starts the embedded background worker on server boot
-  components/            original storefront components + checkout/admin views
+  components/            storefront (StorefrontHero, ParticleField, CollectibleCard,
+                         ShopExperience, useInView) + checkout/admin/Help Center views
   lib/
     pricing.ts           override → rule → official pricing
     catalog.ts, catalog-query.ts, preview.ts, constants.ts

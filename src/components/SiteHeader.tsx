@@ -1,132 +1,87 @@
 "use client";
 
 import Link from "next/link";
-import clsx from "clsx";
 import { BRAND } from "@/lib/brand";
 import type { ShopCategory } from "@/lib/constants";
-import { SHOP_TABS } from "@/lib/preview";
 import { BrandMark } from "./BrandMark";
-import { CloseIcon, HelpIcon, SearchIcon } from "./icons";
+import { HelpIcon, SparkleIcon } from "./icons";
 
 export type TabId = "ALL" | ShopCategory;
 
 interface SiteHeaderProps {
-  activeTab: TabId;
-  onTabChange: (tab: TabId) => void;
-  counts: Record<string, number>;
-  query: string;
-  onQueryChange: (value: string) => void;
   syncLabel: string;
   syncTitle: string;
 }
 
-export function SiteHeader({
-  activeTab,
-  onTabChange,
-  counts,
-  query,
-  onQueryChange,
-  syncLabel,
-  syncTitle,
-}: SiteHeaderProps) {
+export function SiteHeader({ syncLabel, syncTitle }: SiteHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[#0d0a14]/95 backdrop-blur supports-[backdrop-filter]:bg-[#0d0a14]/85">
-      <div className="mx-auto max-w-[1240px] px-4 sm:px-6">
-        <div className="flex h-14 items-center gap-3">
-          <a
-            href="#top"
-            className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-blurple"
-            aria-label={`${BRAND.name} — back to top`}
-          >
-            <BrandMark />
-          </a>
+    <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[#05070f]/80 backdrop-blur-xl supports-[backdrop-filter]:bg-[#05070f]/65">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-gold/45 to-transparent"
+      />
+      <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-3 px-4 sm:gap-4 sm:px-6">
+        <a
+          href="#top"
+          className="shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+          aria-label={`${BRAND.name} — back to top`}
+        >
+          <BrandMark />
+        </a>
 
-          <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-2 sm:gap-3">
-            <label className="relative min-w-0 flex-1 sm:max-w-[400px]">
-              <span className="sr-only">Search collectibles</span>
-              <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-subtle" />
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder="Search collectibles"
-                autoComplete="off"
-                spellCheck={false}
-                className="h-9 w-full rounded-lg border border-white/[0.06] bg-surface pl-9 pr-8 text-[13px] text-white outline-none transition placeholder:text-subtle focus:border-plum/60 focus:bg-[#1b1526]"
-              />
-              {query.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => onQueryChange("")}
-                  aria-label="Clear search"
-                  className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-muted transition hover:bg-white/[0.06] hover:text-white"
-                >
-                  <CloseIcon className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </label>
-
-            <span
-              title={syncTitle}
-              className="hidden h-7 shrink-0 items-center gap-1.5 rounded-full border border-white/[0.06] bg-surface px-2 text-[11px] font-medium text-[#cbc3dc] sm:inline-flex sm:px-2.5"
-            >
-              <span
-                className="h-2 w-2 shrink-0 rounded-full bg-discord-green"
-                aria-hidden="true"
-              />
-              <span className="hidden sm:inline">{syncLabel}</span>
-              <span className="sr-only sm:hidden">{syncLabel}</span>
-            </span>
-
-            <Link
-              href="/help"
-              aria-label="Help Center"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-blurple/30 bg-blurple/[0.12] px-2.5 text-[12.5px] font-semibold text-[#e4d7ff] transition hover:border-plum/60 hover:bg-blurple/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70"
-            >
-              <HelpIcon className="h-4 w-4" />
-              <span className="hidden md:inline">Help Center</span>
-            </Link>
-          </div>
-        </div>
+        <span className="hidden shrink-0 items-center gap-1 rounded-full border border-gold/35 bg-gold/[0.09] px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.16em] text-gold-bright lg:inline-flex">
+          <SparkleIcon className="h-3 w-3" />
+          New Year
+        </span>
 
         <nav
-          aria-label="Collectible categories"
-          className="no-scrollbar -mx-1 flex items-center gap-0.5 overflow-x-auto px-1"
+          aria-label="Primary"
+          className="ml-2 hidden items-center gap-0.5 md:flex lg:ml-4"
         >
-          {SHOP_TABS.map((tab) => {
-            const active = tab.id === activeTab;
-            const count = counts[tab.id] ?? 0;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => onTabChange(tab.id)}
-                aria-current={active ? "page" : undefined}
-                className={clsx(
-                  "relative shrink-0 px-3 pb-3 pt-1 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blurple",
-                  active ? "text-white" : "text-[#c3bbd4] hover:text-white",
-                )}
-              >
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  {tab.label}
-                  <span
-                    className={clsx(
-                      "rounded px-1.5 py-px text-[11px] font-semibold tabular-nums",
-                      active
-                        ? "bg-blurple/25 text-[#ddd0ff]"
-                        : "bg-white/[0.06] text-muted",
-                    )}
-                  >
-                    {count}
-                  </span>
-                </span>
-                {active && (
-                  <span className="absolute inset-x-2 bottom-0 h-[3px] rounded-t-full bg-gradient-to-r from-plum via-blurple to-plum-fuchsia" />
-                )}
-              </button>
-            );
-          })}
+          <a
+            href="#catalogue"
+            className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#c0c7d9] transition-colors hover:bg-white/[0.05] hover:text-white"
+          >
+            Shop
+          </a>
+          <a
+            href="#fresh-drops"
+            className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#c0c7d9] transition-colors hover:bg-white/[0.05] hover:text-white"
+          >
+            Fresh drops
+          </a>
+          <a
+            href="#how-it-works"
+            className="rounded-lg px-3 py-2 text-[13px] font-semibold text-[#c0c7d9] transition-colors hover:bg-white/[0.05] hover:text-white"
+          >
+            How it works
+          </a>
         </nav>
+
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <span
+            title={syncTitle}
+            className="hidden h-9 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[11.5px] font-medium text-[#cdd3e3] sm:inline-flex"
+          >
+            <span className="relative flex h-1.5 w-1.5">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-discord-green opacity-60" />
+              <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-discord-green" />
+            </span>
+            <span className="lg:hidden">Sync</span>
+            <span className="hidden lg:inline">Auto-sync</span>
+            <span className="text-subtle">·</span>
+            <span className="tabular-nums">{syncLabel}</span>
+          </span>
+
+          <Link
+            href="/help"
+            aria-label="Help Center"
+            className="gold-button inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-[12.5px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070f]"
+          >
+            <HelpIcon className="h-4 w-4" />
+            <span className="hidden sm:inline">Help Center</span>
+          </Link>
+        </div>
       </div>
     </header>
   );

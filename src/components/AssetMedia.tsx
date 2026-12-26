@@ -96,13 +96,12 @@ export function SwapMedia({
     ? animatedIsVideo(animatedUrl ?? "", animatedKind)
     : false;
 
-  // An image can finish loading before React hydrates and attaches onLoad
-  // (especially the first visible cards). Reconcile from the DOM node so
-  // already-loaded media becomes visible instead of staying at opacity-0.
+  // A failed image can settle before React hydrates (especially for cached or
+  // first-paint cards). Reconcile from the DOM node so it still falls back.
   useEffect(() => {
     const image = staticImgRef.current;
     if (!image || !image.complete) return;
-    setStaticState(image.naturalWidth > 0 ? "loaded" : "failed");
+    if (image.naturalWidth === 0) setStaticState("failed");
   }, [staticUrl, staticAttempt]);
 
   useEffect(() => {
@@ -150,12 +149,10 @@ export function SwapMedia({
           loading="lazy"
           decoding="async"
           draggable={false}
-          onLoad={() => setStaticState("loaded")}
           onError={() => setStaticState("failed")}
           className={clsx(
-            "pointer-events-none absolute inset-0 h-full w-full select-none transition-opacity duration-200",
+            "pointer-events-none absolute inset-0 h-full w-full select-none",
             fitClass,
-            staticState === "loaded" ? "opacity-100" : "opacity-0",
             imgClassName,
           )}
         />

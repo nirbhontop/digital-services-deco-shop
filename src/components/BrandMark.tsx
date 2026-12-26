@@ -3,9 +3,10 @@ import { BRAND } from "@/lib/brand";
 /**
  * Brand mark for Digital Services Deco Shop.
  *
- * The glyph is the purple gradient "DS" tile from the shop logo; the wordmark
- * stacks "Digital Services" over "Deco Shop" on two lines. `compact` renders
- * only the glyph + short name for tight spots such as the footer.
+ * The glyph is the "DS" tile, recoloured in champagne gold for the New Year
+ * theme; the wordmark stacks "Digital Services" over "Deco Shop" on two lines.
+ * `compact` renders only the glyph + short name for tight spots such as the
+ * footer.
  */
 
 function BrandGlyph({ className }: { className?: string }) {
@@ -19,25 +20,25 @@ function BrandGlyph({ className }: { className?: string }) {
       <defs>
         <linearGradient
           id="ds-logo-gradient"
-          x1="8"
+          x1="6"
           y1="4"
-          x2="56"
+          x2="58"
           y2="60"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#C084FC" />
-          <stop offset="0.5" stopColor="#A855F7" />
-          <stop offset="1" stopColor="#7C3AED" />
+          <stop stopColor="#FFE9B8" />
+          <stop offset="0.48" stopColor="#F2C66D" />
+          <stop offset="1" stopColor="#C28A2C" />
         </linearGradient>
         <linearGradient
           id="ds-logo-shine"
           x1="10"
-          y1="6"
-          x2="36"
-          y2="36"
+          y1="4"
+          x2="40"
+          y2="40"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#ffffff" stopOpacity="0.34" />
+          <stop stopColor="#ffffff" stopOpacity="0.42" />
           <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -50,18 +51,28 @@ function BrandGlyph({ className }: { className?: string }) {
         height="55"
         rx="13.5"
         fill="none"
-        stroke="rgba(255,255,255,0.32)"
-        strokeWidth="1.5"
+        stroke="rgba(255,255,255,0.42)"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="8.5"
+        y="8.5"
+        width="47"
+        height="47"
+        rx="10.5"
+        fill="none"
+        stroke="rgba(70,45,8,0.22)"
+        strokeWidth="1"
       />
       <text
         x="32"
         y="42.5"
         textAnchor="middle"
-        fontFamily="Inter Variable, Inter, ui-sans-serif, system-ui, sans-serif"
-        fontWeight="900"
-        fontSize="29"
-        letterSpacing="-1.6"
-        fill="#ffffff"
+        fontFamily="Sora Variable, Sora, Plus Jakarta Sans Variable, ui-sans-serif, system-ui, sans-serif"
+        fontWeight="800"
+        fontSize="27"
+        letterSpacing="-1.8"
+        fill="#10141F"
       >
         DS
       </text>
@@ -72,17 +83,17 @@ function BrandGlyph({ className }: { className?: string }) {
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <BrandGlyph className="h-8 w-8 shrink-0 drop-shadow-[0_2px_10px_rgba(168,85,247,0.5)]" />
+      <BrandGlyph className="h-8 w-8 shrink-0 drop-shadow-[0_2px_12px_rgba(242,198,109,0.45)]" />
       {compact ? (
-        <span className="text-[13px] font-bold tracking-[-0.01em] text-white">
+        <span className="text-[13px] font-bold tracking-[-0.01em] text-[#f7f2e6]">
           {BRAND.shortName}
         </span>
       ) : (
         <span className="flex min-w-0 flex-col leading-none">
-          <span className="truncate text-[12.5px] font-extrabold tracking-[-0.015em] text-white sm:text-[13.5px]">
+          <span className="truncate text-[12.5px] font-extrabold tracking-[-0.015em] text-[#fffaf0] sm:text-[13.5px]">
             Digital Services
           </span>
-          <span className="mt-[3px] truncate text-[9.5px] font-semibold uppercase tracking-[0.17em] text-[#c4b5fd] sm:text-[10px]">
+          <span className="mt-[3px] truncate text-[9.5px] font-semibold uppercase tracking-[0.2em] text-gold sm:text-[10px]">
             Deco Shop
           </span>
         </span>

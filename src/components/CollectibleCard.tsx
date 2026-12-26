@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import clsx from "clsx";
+import { CATEGORY_META } from "@/lib/constants";
 import {
   applyItemToStack,
   avatarFromIdentity,
@@ -16,6 +17,7 @@ import { AvatarBadge } from "./AvatarBadge";
 import { EffectProfileCard } from "./EffectProfileCard";
 import { NameplateMemberList } from "./NameplateMemberList";
 import { BundlePills, ProfilePopout } from "./ProfilePopout";
+import { useInView } from "./useInView";
 
 interface CollectibleCardProps {
   item: ShopItemDTO;
@@ -23,6 +25,8 @@ interface CollectibleCardProps {
   compareOfficial: boolean;
   onAvatarModeChange: (mode: AvatarMode) => void;
   onOpen: (item: ShopItemDTO) => void;
+  /** Highlights a card that arrived through live auto-fetch. */
+  isFresh?: boolean;
 }
 
 const AVATAR_SWATCHES: readonly {
@@ -62,8 +66,13 @@ export function CollectibleCard({
   compareOfficial,
   onAvatarModeChange,
   onOpen,
+  isFresh = false,
 }: CollectibleCardProps) {
   const [hovered, setHovered] = useState(false);
+  const { ref: cardRef, inView } = useInView<HTMLElement>();
+  // Animations play by themselves while the card is on screen; hover keeps
+  // them running for visitors who prefer reduced motion.
+  const animating = inView || hovered;
 
   const avatar = avatarFromIdentity(identity);
   const bannerStack = useMemo<ProfileStack>(
@@ -84,30 +93,45 @@ export function CollectibleCard({
     item.price.source !== "official" &&
     item.price.amountCents !== item.officialPriceCents;
 
-  const accentGlow = `radial-gradient(95% 55% at 50% 0%, ${item.accentColor}26 0%, transparent 70%), #1a1b1e`;
+  const savingsPct =
+    compareOfficial &&
+    item.price.currency === "USD" &&
+    item.price.officialCents > 0 &&
+    item.price.amountCents > 0 &&
+    item.price.amountCents < item.price.officialCents
+      ? Math.round((1 - item.price.amountCents / item.price.officialCents) * 100)
+      : 0;
+
+  const categoryTag = CATEGORY_META[item.category].shortLabel;
+  const accentGlow = `radial-gradient(95% 62% at 50% 0%, ${item.accentColor}30 0%, transparent 72%), linear-gradient(170deg, #101829 0%, #080d19 100%)`;
 
   let preview: ReactNode;
   switch (item.category) {
     case "AVATAR_DECORATION":
       preview = (
         <div
-          className="relative flex min-h-[212px] items-center justify-center rounded-t-2xl px-4 pb-6 pt-12"
+          className="relative flex min-h-[224px] items-center justify-center px-4 pb-6 pt-14"
           style={{
-            background: `radial-gradient(78% 80% at 50% 48%, ${item.accentColor}3d 0%, transparent 70%), linear-gradient(160deg, #202125 0%, #17181b 100%)`,
+            background: `radial-gradient(78% 76% at 50% 48%, ${item.accentColor}3d 0%, transparent 70%), linear-gradient(160deg, #111a2e 0%, #0a0f1d 100%)`,
           }}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-1/2 h-24 -translate-y-1/2 rounded-full opacity-35 blur-3xl"
+            style={{ background: item.accentColor }}
+          />
           <AvatarBadge
             avatar={avatar}
             decoration={pieceFromShopItem(item)}
-            playing={hovered}
-            className="h-[104px] w-[104px]"
-            ringClassName="ring-[3px] ring-[#232428]"
+            playing={animating}
+            className="relative h-[112px] w-[112px]"
+            ringClassName="ring-[3px] ring-[#0b1222]"
           />
 
           <div
             role="group"
             aria-label="Test avatar placeholder"
-            className="pointer-events-auto absolute right-3 top-3 z-30 inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-[#111214]/85 p-1 backdrop-blur-sm"
+            className="pointer-events-auto absolute bottom-3 right-3 z-30 inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#070b16]/82 p-1 backdrop-blur-md"
           >
             {AVATAR_SWATCHES.map((swatch) => {
               const selected = identity.avatarMode === swatch.mode;
@@ -120,9 +144,9 @@ export function CollectibleCard({
                   aria-label={swatch.label}
                   title={swatch.title}
                   className={clsx(
-                    "flex h-6 w-6 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple focus-visible:ring-offset-1 focus-visible:ring-offset-[#111214]",
+                    "flex h-6 w-6 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold focus-visible:ring-offset-1 focus-visible:ring-offset-[#070b16]",
                     selected
-                      ? "ring-2 ring-blurple ring-offset-2 ring-offset-[#111214]"
+                      ? "ring-2 ring-gold ring-offset-2 ring-offset-[#070b16]"
                       : "hover:bg-white/[0.08]",
                   )}
                 >
@@ -139,7 +163,7 @@ export function CollectibleCard({
                         className="block h-3.5 w-3.5 rounded-full border border-white/15"
                         style={{
                           background:
-                            "conic-gradient(from 210deg, #5865F2, #EB459E, #FEE75C, #57F287, #5865F2)",
+                            "conic-gradient(from 210deg, #f2c66d, #f1a9b8, #ffe1a6, #f2c66d)",
                         }}
                         aria-hidden="true"
                       />
@@ -165,11 +189,11 @@ export function CollectibleCard({
           className="flex items-center justify-center px-4 py-5"
           style={{ background: accentGlow }}
         >
-          <div className="mx-auto w-full max-w-[340px]">
+          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.02]">
             <EffectProfileCard
               item={item}
               identity={identity}
-              playing={hovered}
+              playing={animating}
             />
           </div>
         </div>
@@ -179,14 +203,14 @@ export function CollectibleCard({
     case "NAMEPLATE":
       preview = (
         <div
-          className="flex items-center justify-center px-4 py-5"
+          className="flex items-center justify-center px-4 py-6"
           style={{ background: accentGlow }}
         >
-          <div className="mx-auto w-full max-w-[350px]">
+          <div className="mx-auto w-full max-w-[350px] transition-transform duration-500 group-hover:scale-[1.03]">
             <NameplateMemberList
               item={item}
               identity={identity}
-              playing={hovered}
+              playing={animating}
             />
           </div>
         </div>
@@ -199,11 +223,11 @@ export function CollectibleCard({
           className="flex items-center justify-center px-4 py-5"
           style={{ background: accentGlow }}
         >
-          <div className="mx-auto w-full max-w-[320px]">
+          <div className="mx-auto w-full max-w-[320px] transition-transform duration-500 group-hover:scale-[1.025]">
             <ProfilePopout
               identity={identity}
               stack={frameStack}
-              playing={hovered}
+              playing={animating}
               context="main"
               accentColor={item.accentColor}
             />
@@ -218,10 +242,10 @@ export function CollectibleCard({
           className="flex items-center justify-center px-4 py-5"
           style={{ background: accentGlow }}
         >
-          <div className="mx-auto w-full max-w-[340px]">
+          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.025]">
             <ProfilePopout
               stack={bannerStack}
-              playing={hovered}
+              playing={animating}
               context="main"
               accentColor={item.accentColor}
             />
@@ -237,10 +261,10 @@ export function CollectibleCard({
           className="flex items-center justify-center px-4 py-5"
           style={{ background: accentGlow }}
         >
-          <div className="mx-auto w-full max-w-[340px]">
+          <div className="mx-auto w-full max-w-[340px] transition-transform duration-500 group-hover:scale-[1.02]">
             <ProfilePopout
               stack={bundleStack}
-              playing={hovered}
+              playing={animating}
               context="server"
               accentColor={item.accentColor}
             />
@@ -253,10 +277,13 @@ export function CollectibleCard({
 
   return (
     <article
-      className={clsx(
-        "group relative mb-4 break-inside-avoid rounded-2xl border border-white/[0.06] bg-surface transition-[border-color,box-shadow] duration-200 hover:border-white/[0.14] focus-within:ring-2 focus-within:ring-blurple/70",
-        item.category !== "AVATAR_DECORATION" && "overflow-hidden",
-      )}
+      ref={cardRef}
+      className="group relative"
+      style={
+        {
+          "--card-glow": `${item.accentColor}aa`,
+        } as CSSProperties
+      }
       aria-labelledby={`card-title-${item.skuId}`}
       data-category={item.category}
       data-sku={item.skuId}
@@ -268,33 +295,70 @@ export function CollectibleCard({
         type="button"
         onClick={() => onOpen(item)}
         aria-label={`Open live preview for ${item.name}`}
-        className="absolute inset-0 z-10 cursor-pointer rounded-2xl focus-visible:outline-none"
+        className="absolute inset-0 z-10 cursor-pointer rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
       />
 
-      <div className="pointer-events-none relative z-20 select-none">
-        {item.isNew && (
-          <span className="absolute left-3 top-3 z-30 inline-flex items-center rounded-[5px] bg-blurple px-1.5 py-[3px] text-[9.5px] font-bold uppercase leading-none tracking-[0.06em] text-white shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
-            New
-          </span>
+      {/* Media tile */}
+      <div
+        className={clsx(
+          "relative overflow-hidden rounded-[20px] border border-white/[0.08] bg-[#0b1120] transition-[transform,border-color,box-shadow] duration-300 group-hover:-translate-y-1.5 group-hover:border-gold/45 group-hover:shadow-[0_30px_62px_-32px_var(--card-glow),0_22px_46px_-30px_rgba(242,198,109,0.4)]",
+          isFresh && "animate-glow-ring border-gold/70",
         )}
-        {preview}
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+          style={{
+            background: `radial-gradient(120% 80% at 50% 0%, ${item.accentColor}26 0%, transparent 62%)`,
+          }}
+        />
+
+        <div className="card-media-stage pointer-events-none relative z-20 select-none">
+          {preview}
+          <span aria-hidden="true" className="card-sheen" />
+        </div>
+
+        {/* Badges */}
+        <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {item.isNew && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gradient-to-b from-[#ffe5ae] to-[#dfa948] px-2 py-[3px] text-[9px] font-extrabold uppercase leading-none tracking-[0.09em] text-[#1a1205] shadow-[0_4px_14px_-2px_rgba(242,198,109,0.75)]">
+                New
+              </span>
+            )}
+            <span className="inline-flex min-w-0 items-center truncate rounded-full border border-white/[0.08] bg-[#060a14]/78 px-2 py-[3px] text-[9px] font-bold uppercase leading-none tracking-[0.1em] text-[#e4e8f2] backdrop-blur-md">
+              {categoryTag}
+            </span>
+          </div>
+          {savingsPct > 0 && (
+            <span className="inline-flex shrink-0 items-center rounded-full border border-[#4ade80]/30 bg-[#08231a]/88 px-2 py-[3px] text-[10px] font-bold leading-none tracking-[0.01em] text-[#6ef2b5] backdrop-blur-md">
+              -{savingsPct}%
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 px-4 pb-4 pt-3">
+      {/* Info underneath the tile, mirroring the media-card layout */}
+      <div className="relative px-1 pb-1 pt-3">
         <h3
           id={`card-title-${item.skuId}`}
           title={item.name}
-          className="min-w-0 truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-ink"
+          className="truncate text-[14.5px] font-semibold leading-snug tracking-[-0.01em] text-[#f7f2e6] transition-colors duration-200 group-hover:text-white"
         >
           {item.name}
         </h3>
-        <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span className="text-[14px] font-semibold leading-5 tabular-nums text-white">
+        <p className="mt-0.5 truncate text-[11.5px] text-subtle">
+          {item.categoryLabel}
+          <span className="mx-1.5 text-white/20">·</span>
+          {item.collection}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-display text-[18px] font-bold leading-6 tracking-[-0.02em] tabular-nums text-gold-bright">
             {item.price.display}
           </span>
           {showOfficialStrike && (
             <span
-              className="text-[11px] leading-none tabular-nums text-muted line-through decoration-[#6d6f78]"
+              className="text-[12px] leading-none tabular-nums text-muted line-through decoration-[#667089]"
               title={`Official Discord price: ${item.price.officialDisplay}`}
             >
               {item.price.officialDisplay}

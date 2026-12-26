@@ -18,11 +18,11 @@ interface CopyButtonProps {
 
 const VARIANT_CLASSES: Record<NonNullable<CopyButtonProps["variant"]>, string> = {
   primary:
-    "inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-blurple px-5 text-[14px] font-semibold text-white transition hover:bg-blurple-hover active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+    "gold-button inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg px-5 text-[14px] font-semibold transition active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60",
   outline:
-    "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 text-[13px] font-medium text-ink transition hover:border-white/[0.16] hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/60",
+    "inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3.5 text-[13px] font-medium text-ink transition hover:border-gold/35 hover:bg-gold/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60",
   compact:
-    "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.035] px-2.5 text-[12px] font-medium text-ink transition hover:border-white/[0.16] hover:bg-white/[0.07] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blurple/60",
+    "inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.035] px-2.5 text-[12px] font-medium text-ink transition hover:border-gold/35 hover:bg-gold/[0.07] active:translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60",
 };
 
 export function CopyButton({
