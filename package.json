@@ -1,0 +1,60 @@
+{
+  "name": "deco-collectibles-shop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An auto-updating Discord Collectibles showcase with custom mapped prices, Litecoin checkout, live order tracking and an automated fulfillment console.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:reset": "prisma db push --force-reset && tsx prisma/seed.ts",
+    "setup": "prisma generate && prisma db push && tsx prisma/seed.ts",
+    "build:catalog": "node scripts/build-collectibles-data.mjs",
+    "worker": "tsx scripts/worker.ts",
+    "smoke": "node scripts/smoke.mjs",
+    "gift:test": "tsx scripts/gift-flow.test.ts",
+    "live:test": "tsx scripts/live-flow.test.ts",
+    "gmail:test": "tsx scripts/gmail-flow.test.ts",
+    "bot": "node bot/index.js",
+    "bot:register": "node bot/register-commands.js"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@prisma/client": "6.19.3",
+    "clsx": "^2.1.1",
+    "discord.js": "^14.29.0",
+    "next": "15.5.31",
+    "nodemailer": "^7.0.11",
+    "qrcode": "^1.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@next/env": "15.5.31",
+    "@types/node": "^22.15.0",
+    "@types/nodemailer": "^7.0.4",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "autoprefixer": "^10.4.21",
+    "dotenv": "^16.5.0",
+    "postcss": "^8.5.3",
+    "prisma": "6.19.3",
+    "tailwindcss": "3.4.19",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
