@@ -7,6 +7,12 @@ operator can review the order and tune selectors.
 
 A `guard` callback is invoked before UI actions and during waits. The worker
 uses it to pause clicks while the RDP host is overloaded or MEmu is restarting.
+
+When `DRY_RUN=true` or the worker is run with `--dry-run`, the flow navigates
+through Discord to the final Buy/confirm button, verifies it is present, then
+raises a hold *before tapping it*. The worker screenshots the screen, calls
+`/api/admin/worker/hold` (order stays `pending_fulfillment`) and exits without
+making a purchase.
 """
 
 from __future__ import annotations
@@ -192,7 +198,22 @@ class DiscordGiftFlow:
             gift_option.click()
             self._guarded_sleep(1.0)
 
-        self._tap(d, "confirm_button")
+        # Safety stop for end-to-end testing: reach the final purchase button,
+        # verify it is on screen, then hold before tapping it. No purchase is
+        # made in dry-run mode.
+        final_button = self._find_any(d, "confirm_button")
+        if final_button is None:
+            raise HoldError("Final Buy/confirm button not found before purchase")
+        if self.settings.dry_run:
+            self.on_step("dry_run_stop_before_final_buy")
+            raise HoldError(
+                "Dry run: stopped before final Buy tap; order left on hold"
+            )
+
+        self.guard()
+        self.on_step("tap:confirm_button")
+        final_button.click()
+        self._guarded_sleep(0.8)
         success = self._find_any(d, "success_marker", timeout=self.settings.ui_wait_seconds)
         if success is None:
             raise HoldError("Purchase confirmation did not reach a success state")

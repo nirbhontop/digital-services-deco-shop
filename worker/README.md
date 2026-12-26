@@ -38,6 +38,38 @@ python main.py                # run worker loop
 
 The root `scripts/bootstrap-rdp.ps1` automates all of the above.
 
+## Dry-run end-to-end test (no purchase)
+
+Use a test order (or a disposable dev database) and run one order up to — but
+never through — the final Buy tap:
+
+```powershell
+python main.py --dry-run          # or set DRY_RUN=true in worker/.env
+```
+
+The worker still polls `/api/admin/worker/heartbeat` with `claim: true`, takes
+the lease, drives the real Discord UI via uiautomator2 to the final
+Buy/confirm button, takes a screenshot, then calls
+`/api/admin/worker/hold` with `reason` + `screenshotPath` and exits after that
+single order. The order remains `pending_fulfillment`, the hold is logged as
+`worker_hold` with the screenshot path under `worker/logs/screenshots/`, and
+the hold cooldown prevents an immediate re-claim. `--once` remains a
+diagnostic heartbeat only. `DRY_RUN=true` in `worker/.env` or `--dry-run`
+always disables `/deliver` as a defensive guard.
+
+## MEmu health / restart helpers
+
+`worker/memu.py` wraps ADB/`memuc` checks and can be run directly when
+debugging a VM outside the watchdog:
+
+```powershell
+python memu.py health --addr 127.0.0.1:21503 --index 0
+python memu.py restart --addr 127.0.0.1:21503 --index 0 --boot-timeout 180
+```
+
+`worker/main.py` uses `u2.connect(MEMU_ADDR)` (`127.0.0.1:21503` by default);
+`scripts/memu-watchdog.ps1` handles scheduled stop/start recovery in production.
+
 ## Backpressure & resource guardrails
 
 Single-RDP defaults in `.env.example` (`1 MEmu VM`, 4 vCore / 12 GB host):

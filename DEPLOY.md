@@ -373,6 +373,16 @@ Checks `memuc isvmrunning -i <index>`, starts a stopped VM, and after `-MaxFailu
 
 Automation failures (login screen, changed Discord UI, missing selector, unreadable gift link) capture a screenshot to `worker/logs/screenshots/` and call `/hold`. Tune `worker/selectors.json` with `python worker/inspect_ui.py` (dumps `ui-*.xml` + PNG), then retry from `/admin/orders`. Held orders are skipped by the same worker for `HOLD_COOLDOWN_SECONDS` (default 900s).
 
+### Safe dry-run test (stops before final Buy tap)
+
+Before letting the worker buy anything, create a test order (or use a disposable dev DB) and run:
+
+```powershell
+python worker/main.py --dry-run     # or DRY_RUN=true in worker/.env
+```
+
+The worker claims one order, drives the real Discord/MEmu UI through search, product and gift steps, verifies the final Buy/confirm button is visible, then **does not tap it**. It captures a screenshot, calls `/api/admin/worker/hold` (order stays `pending_fulfillment` with `worker_hold` log + screenshot path) and exits. `--dry-run` / `DRY_RUN=true` also blocks `/deliver` defensively. `python worker/memu.py health|restart --index 0 --addr 127.0.0.1:21503` wraps `memuc`/ADB checks when the watchdog is not installed. Selector defaults in `worker/selectors.json` are starting points for the installed Discord Android build - always run inspect_ui + dry-run first on a new MEmu image.
+
 ### Windows RDP / Session 0 caveat
 
 MEmu renders a GUI and uiautomator2 needs the Android VM drawing frames. Do **not** run MEmu/worker as a Session 0 service. Run in a logged-in interactive session via `-InstallScheduledTasks` + Windows auto-logon. Before disconnecting RDP redirect to console: `tscon.exe %SESSIONNAME% /dest:console` (elevated). Disable sleep/display-off: `powercfg /change standby-timeout-ac 0`, `powercfg /change monitor-timeout-ac 0`. Keep the VM window visible; a hung instance is recovered by the watchdog and its lease expires.

@@ -18,6 +18,7 @@ import signal
 import sys
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -199,6 +200,7 @@ def process_lease(
         orderNumber=lease.get("orderNumber"),
         itemName=lease.get("itemName"),
         expiresAt=lease.get("expiresAt"),
+        dryRun=settings.dry_run,
     )
 
     latest: dict[str, Any] = {"adb": False, "vm": "unknown", "load": HostLoad(0.0, 0.0, 0, False, ())}
@@ -256,6 +258,12 @@ def process_lease(
         # Stop renewals before deliver/hold so the terminal call cannot race a renewal.
         renewer.stop_event.set()
         renewer.join(timeout=2)
+
+    if settings.dry_run and link:
+        # Defensive: a dry run must never deliver, even if a flow somehow
+        # produced a link without passing through the pre-Buy stop.
+        hold_reason = "Dry run: delivery disabled (stopped before final Buy tap)"
+        link = None
 
     if hold_reason is not None or not link:
         _handle_hold(settings, api, logger, device, order_id, hold_reason or "No gift link produced")
@@ -352,9 +360,20 @@ def _in_cooldown(settings: Settings, order_id: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Decor Vault MEmu uiautomator2 worker")
     parser.add_argument("--once", action="store_true", help="Send one diagnostic heartbeat and exit")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=(
+            "Drive Discord up to the final Buy button, record a hold with a "
+            "screenshot instead of buying, and exit after one order. Also "
+            "enabled with DRY_RUN=true."
+        ),
+    )
     args = parser.parse_args()
 
     settings = load_settings()
+    if args.dry_run and not settings.dry_run:
+        settings = replace(settings, dry_run=True)
     logger = JsonLogger(settings, settings.worker_id)
     api = WorkerApiClient(
         settings.api_base_url,
@@ -378,6 +397,7 @@ def main() -> int:
         maxConcurrentMemu=settings.max_concurrent_memu,
         maxCpuPercent=settings.max_cpu_percent,
         minFreeRamMb=settings.min_free_ram_mb,
+        dryRun=settings.dry_run,
     )
     _prune_old_screenshots(settings, logger)
 
@@ -390,7 +410,7 @@ def main() -> int:
             memu_addr=settings.memu_addr,
             adb_connected=adb_connected,
             memu_vm_state=vm_state,
-            meta={"once": True, **load.as_meta()},
+            meta={"once": True, "dryRun": settings.dry_run, **load.as_meta()},
         )
         logger.event(
             "info",
@@ -481,6 +501,14 @@ def main() -> int:
                         process_lease(
                             settings, api, logger, lease, memuc_path, monitor, probe_cache
                         )
+                        if settings.dry_run:
+                            logger.event(
+                                "info",
+                                "dry_run_complete",
+                                orderId=order_id,
+                                message="Dry run held the order before the final Buy tap; exiting.",
+                            )
+                            stop_event.set()
         except ApiError as exc:
             logger.event("error", "api_error", status=exc.status, error=str(exc))
         except Exception as exc:  # noqa: BLE001

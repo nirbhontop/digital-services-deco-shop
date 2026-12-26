@@ -53,6 +53,7 @@ class Settings:
     pressure_pause_max_seconds: int
     screenshot_retention_days: int
     max_concurrent_memu: int
+    dry_run: bool
 
     @property
     def selectors_path(self) -> Path:
@@ -106,6 +107,7 @@ def load_settings() -> Settings:
         pressure_pause_max_seconds=_int("PRESSURE_PAUSE_MAX_SECONDS", 90),
         screenshot_retention_days=_int("SCREENSHOT_RETENTION_DAYS", 7),
         max_concurrent_memu=_int("MAX_CONCURRENT_MEMU", 1),
+        dry_run=_bool("DRY_RUN", False),
     )
     settings.screenshot_dir.mkdir(parents=True, exist_ok=True)
     settings.log_dir.mkdir(parents=True, exist_ok=True)
