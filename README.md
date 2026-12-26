@@ -21,7 +21,7 @@ underneath it.
 - Full seeded Discord collectibles catalogue: **2,027 items** (2,026 visible +
   1 hidden Chococat) across 112 collections, 6 categories:
   Avatar Decorations (777), Profile Effects (403), Nameplates (336), Profile
-  Frames (91), Banners (110) and Bundles (310).
+  Frames (91), Frames (110) and Bundles (310).
 - **Decor Vault identity**: a custom champagne-gold vault-dial emblem with a
   faceted gemstone core (`BrandGlyph` in `src/components/BrandMark.tsx`,
   standalone marks in `public/decor-vault-mark.svg` and
@@ -48,7 +48,7 @@ underneath it.
   - Profile Effects: tall Discord profile card with the effect playing across
     the card.
   - Nameplates: member-list / chat row preview.
-  - Banners & Bundles: Discord profile popout with bundled piece pills.
+  - Frames & Bundles: Discord profile popout with bundled piece pills.
 - **Manual load-more pagination**: the first batch shows **40 cards** (10 rows
   at the 4-column desktop layout) with a **Load more collectibles** button at
   the bottom; scrolling never auto-loads another batch. The footer stays

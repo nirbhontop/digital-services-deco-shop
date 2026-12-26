@@ -577,8 +577,8 @@ export function ShopExperience({
                 All decorations
               </h2>
               <p className="mt-1.5 max-w-[62ch] text-[13px] leading-relaxed text-muted">
-                Avatar decorations, profile effects, nameplates, frames, banners
-                and bundles — every preview plays automatically as you browse.
+                Avatar decorations, profile effects, nameplates, frames and
+                bundles — every preview plays automatically as you browse.
               </p>
             </div>
             <span

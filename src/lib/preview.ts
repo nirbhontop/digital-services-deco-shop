@@ -115,7 +115,7 @@ function categoryLabel(category: ShopCategory): string {
     case "PROFILE_FRAME":
       return "Profile Frames";
     case "BANNER":
-      return "Banners";
+      return "Frames";
     case "BUNDLE":
       return "Bundles";
   }

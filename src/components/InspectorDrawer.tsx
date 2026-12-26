@@ -87,9 +87,9 @@ const SLOT_CONFIG: readonly {
   },
   {
     key: "banner",
-    label: "Banner",
+    label: "Frame",
     category: "BANNER",
-    pickerTitle: "Banners",
+    pickerTitle: "Frames",
     fit: "cover",
   },
   {

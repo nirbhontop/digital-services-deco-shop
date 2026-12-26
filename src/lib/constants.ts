@@ -47,8 +47,8 @@ export const CATEGORY_META: Record<ShopCategory, CategoryMeta> = {
     keywords: ["profile frame", "profile_frame", "profile-frame", "frame"],
   },
   BANNER: {
-    label: "Banners",
-    shortLabel: "Banners",
+    label: "Frames",
+    shortLabel: "Frames",
     defaultAccent: "#4779E8",
     keywords: ["banner", "profile banner", "profile_banner"],
   },
