@@ -1,9 +1,13 @@
-name: Sync shop catalogue
+name: Sync shop catalogue (optional remote trigger)
+
+# The shop's embedded background worker (and `npm run worker`) already checks
+# the public Discord collectibles feed every 15 minutes
+# (CATALOG_SYNC_INTERVAL_MS). This workflow is only for triggering an extra
+# sync on a deployment that is reachable at a stable URL: set the
+# SHOP_BASE_URL repository variable and SYNC_SECRET secret, then run it
+# manually from the Actions tab.
 
 on:
-  schedule:
-    # Every 6 hours (UTC).
-    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 jobs:

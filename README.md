@@ -31,6 +31,23 @@ with the checkout and back-office backend integrated underneath it.
   order line (`Name | SKU | Price`), and **Buy with LTC** at the mapped price.
 - Responsive dark Discord surfaces, custom fonts, no replaced layout.
 
+### Automatic catalogue fetch
+
+- The embedded background worker (and `npm run worker`) checks the public
+  Discord collectibles feed — `https://api.discordquest.com/api/collectibles`
+  by default — every **15 minutes** (`CATALOG_SYNC_INTERVAL_MS`, clamped
+  60 s – 24 h; set `CATALOG_AUTO_SYNC=false` to disable).
+- **Additive sync**: upstream SKUs that are not in the shop yet are inserted
+  with `firstSeenAt = lastSyncedAt = now`, so brand-new drops sort first and
+  carry the **NEW** badge for 7 days. Existing rows (curated previews, official
+  prices, operator overrides, hidden flags, drop ages) are never rewritten.
+- Run history (`lastAttemptAt`, `lastSuccessAt`, last result, last error) is
+  stored in `AppSetting` (`catalog.sync_state_v1`) and shown on
+  `/admin/settings` → **Catalogue auto-fetch**, with a **Check for new decos
+  now** button (`POST /api/admin/sync`).
+- Manual triggers (`/api/sync`, `/api/admin/sync`) run the same additive sync
+  and record the same status.
+
 ### Pricing
 
 - Precedence: **per-item override (`customPriceOverrideCents`) → tier price
@@ -163,6 +180,7 @@ Useful scripts:
 | `npm run gift:test` | Discord gift adapter test against a local mock API |
 | `npm run live:test` | Live LTC + wallet watcher + Discord gift purchase test against local mock APIs |
 | `npm run gmail:test` | Gmail receipts test (settings, encryption, buyer emails via json transport) |
+| `npm run catalog:test` | Automatic catalogue sync test (additive inserts, status, schedule, failures via stubbed fetch) |
 | `npm run bot` | Run the Discord bot |
 | `npm run bot:register` | Register bot slash commands |
 | `npm run build:catalog` | Rebuild `prisma/data/collectibles.json` from public mirrors |
@@ -182,7 +200,10 @@ All secrets are read server-side from `.env`; `.env` is git-ignored and
 | `ADMIN_API_KEY` | Sent by bots/scripts as `x-admin-api-key` (or `Authorization: Bearer`). |
 | `SYNC_SECRET` | `Authorization: Bearer <SYNC_SECRET>` for `/api/sync`. |
 | `CRON_SECRET` | Optional bearer token accepted by `GET /api/sync` for cron. |
-| `DISCORD_SHOP_SOURCE_URL` / `DISCORD_TOKEN` | Optional upstream source for the auto-sync worker. |
+| `DISCORD_SHOP_SOURCE_URL` | Optional upstream JSON feed for catalogue sync. Empty → public default `https://api.discordquest.com/api/collectibles`. |
+| `DISCORD_TOKEN` | Optional bearer/bot token for the upstream feed. Only sent when `DISCORD_SHOP_SOURCE_URL` is set explicitly; the public default feed never receives it. |
+| `CATALOG_AUTO_SYNC` | `true` (default) or `false` — periodic catalogue fetch in the background worker. |
+| `CATALOG_SYNC_INTERVAL_MS` | Catalogue check interval in ms (default `900000` = 15 min, clamped 60,000–86,400,000). |
 | `DISCORD_BOT_TOKEN` / `DISCORD_CLIENT_ID` / `DISCORD_GUILD_ID` | Discord bot configuration. |
 | `SHOP_API_URL` | Public base URL the bot calls (default `http://localhost:3000`). |
 
@@ -375,7 +396,9 @@ saved settings take precedence over env defaults.
     `pending_fulfillment`.
 - **Pricing**: `/admin/pricing` (described above).
 - **Settings**: `/admin/settings` (live LTC wallet, rate, Discord account token,
-  saved card / payment source, fulfillment mode).
+  saved card / payment source, fulfillment mode, Gmail receipts and the
+  **Catalogue auto-fetch** card with last/next check and **Check for new decos
+  now**).
 - **Admin APIs** accept either the signed session cookie (console) or the
   `x-admin-api-key` header / bearer token for `/api/admin/items*`,
   `/api/admin/price-rules`, `/api/admin/orders*`, `/api/admin/settings*`, and
@@ -470,17 +493,49 @@ settings (saved `/admin/settings` values override `.env`).
 ## Background worker
 
 Two ways to run the background loop (expire unpaid quotes, recover `paid`
-orders orphaned before fulfillment, and poll the live LTC wallet watcher):
+orders orphaned before fulfillment, poll the live LTC wallet watcher, and check
+the collectibles feed for new drops):
 
 - **Embedded worker (default)**: `src/instrumentation.ts` starts it once per
-  Node server process when `npm run start` / `npm run dev` boots. Runs every
-  `WORKER_INTERVAL_MS` (default 10 s). Disable with `EMBEDDED_WORKER=false`.
-- **Dedicated worker**: `npm run worker` (`scripts/worker.ts`); run
-  `npm run worker -- --once` from cron for a single pass.
+  Node server process when `npm run start` / `npm run dev` boots. Orders/wallet
+  run every `WORKER_INTERVAL_MS` (default 10 s); the catalogue check runs on
+  boot (3 s delay) and every `CATALOG_SYNC_INTERVAL_MS` (default 15 min) once
+  its slot is due. Disable everything with `EMBEDDED_WORKER=false`, or only the
+  catalogue check with `CATALOG_AUTO_SYNC=false`.
+- **Dedicated worker**: `npm run worker` (`scripts/worker.ts`) runs the same
+  passes plus catalogue auto-fetch; `npm run worker -- --once` does a single
+  maintenance pass without a network sync (cron).
 
 The public order page also triggers a throttled live watcher pass on polling
 (at most once every ~7 s) for pending live orders, so payments still progress
 on hosts where background timers are suspended.
+
+---
+
+## Catalogue sync
+
+`performSync()` (`src/lib/sync.ts`) fetches the configured feed, normalizes
+Discord Shop collectibles payloads (categories, products, USD + Orb prices,
+frame layers, bundle pieces, decorations/effects/nameplates) and inserts only
+SKUs missing from `ShopItem`. `src/lib/catalog-sync.ts` adds scheduling and
+persisted state:
+
+- `runCatalogSyncIfDue()` is called on a timer by the embedded worker and the
+  dedicated worker. It runs only when `CATALOG_SYNC_INTERVAL_MS` has elapsed
+  since the last attempt (persisted in `AppSetting` key
+  `catalog.sync_state_v1`), so restarts inside the window don't re-fetch.
+- `runCatalogSyncTracked()` backs `POST /api/sync`, `GET /api/sync`,
+  `POST /api/admin/sync` and the **Check for new decos now** button. Failures
+  are recorded (`lastError`) while the previous successful result and the
+  catalogue stay intact.
+- `GET /api/admin/settings` includes `catalogSync`: `enabled`, `sourceUrl`,
+  `intervalMinutes`, `running`, `lastAttemptAt`, `lastSuccessAt`,
+  `lastResult { added, updated, matched, total, skipped, syncedAt }`,
+  `lastError` and `nextRunAt`.
+- Upstream SKUs that lack render data (some older effects) or are non-
+  collectible credits (type 3000) are skipped and counted, never invented.
+  Freshly inserted SKUs become purchasable immediately at the normal pricing
+  precedence.
 
 ---
 
@@ -519,7 +574,7 @@ Operator session (cookie) or admin API key:
 | `PATCH /api/admin/items/:skuId` | Set/clear price override, hide/show item |
 | `GET /api/admin/price-rules` | List tier price rules |
 | `PATCH /api/admin/price-rules` | Upsert a tier price rule |
-| `POST /api/admin/sync` | Trigger sync via admin key |
+| `POST /api/admin/sync` | Trigger catalogue sync now and return `SyncResult` (operator session cookie or admin key) |
 
 Admin-key only: all `/api/admin/*` endpoints still accept
 `x-admin-api-key: <ADMIN_API_KEY>` (or `Authorization: Bearer <ADMIN_API_KEY>`)
@@ -575,14 +630,19 @@ npm run live:test
 #    encrypted storage, provider selection and buyer emails (json transport)
 npm run gmail:test
 
-# 6) Worker single pass
+# 6) Automatic catalogue sync: additive inserts, interval gating, persisted
+#    status, failure recording and custom-source headers (stubbed fetch)
+npm run catalog:test
+
+# 7) Worker single pass
 npm run worker -- --once
 ```
 
 `npm run smoke` mutates test orders and restores the Doctor Doom price
 override and runtime settings it temporarily changes; use a development
-database. `gift:test`, `live:test` and `gmail:test` clean up their own orders
-and restore the AppSetting rows they touch.
+database. `gift:test`, `live:test`, `gmail:test` and `catalog:test` clean up
+their own orders / test collectibles and restore the AppSetting rows they
+touch.
 
 ---
 
@@ -612,19 +672,22 @@ src/
     ltc-address.ts       Litecoin mainnet address validation (bech32/base58)
     crypto.ts            AES-256-GCM payload + secret encryption
     tx.ts                SQLite-friendly transaction retry helper
-    jobs.ts, background-runtime.ts  runtime pass + embedded worker
+    jobs.ts, background-runtime.ts  runtime pass + embedded worker + auto-sync loop
+    catalog-sync.ts      automatic catalogue refresh schedule, state, status
     payment/             provider interface, mock + live providers, rate lookup,
                          Esplora client, live watcher, webhook processor
     fulfillment/         FulfillmentAdapter interface, manual queue, Discord
                          gift adapter, queue orchestration + retries
     discord/             Store API client, account/card lookup, purchase token
-    notifications/       NotificationProvider (console / SMTP)
+    notifications/       NotificationProvider (console / SMTP / Gmail)
     sync.ts, sync-handler.ts
 scripts/
   worker.ts              background maintenance + wallet watcher loop
   smoke.mjs              end-to-end HTTP tests
   gift-flow.test.ts      Discord gift adapter tests (mock API)
   live-flow.test.ts      live LTC + watcher + Discord purchase tests (mock APIs)
+  gmail-flow.test.ts     Gmail receipts tests (json transport)
+  catalog-sync.test.ts   automatic catalogue sync tests (stubbed fetch)
   build-collectibles-data.mjs  catalogue builder
 bot/                     Discord bot (uses existing admin APIs)
 public/                  static assets / icon

@@ -4,6 +4,7 @@ import nextEnv from "@next/env";
 // Must run before the Prisma client module is evaluated.
 nextEnv.loadEnvConfig(process.cwd(), false);
 const { runRuntimePass } = await import("../src/lib/jobs");
+const { runCatalogSyncIfDue } = await import("../src/lib/catalog-sync");
 const { prisma } = await import("../src/lib/prisma");
 
 /**
@@ -73,6 +74,13 @@ async function main(): Promise<void> {
       await pass();
     } catch (error) {
       console.error("[worker] sweep failed", error);
+    }
+    try {
+      // Adds newly released collectibles on the CATALOG_SYNC_INTERVAL_MS
+      // schedule (default 15 min); no-op when not yet due.
+      await runCatalogSyncIfDue();
+    } catch (error) {
+      console.error("[worker] catalogue sync failed", error);
     }
     if (stopping) break;
     await new Promise<void>((resolve) => {

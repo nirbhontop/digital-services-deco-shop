@@ -393,6 +393,22 @@ async function main() {
       settingsGet.json?.settings?.gmailAppPassword === undefined,
     JSON.stringify(settingsGet.json?.gmail),
   );
+  check(
+    "settings include catalogue auto-fetch status",
+    typeof settingsGet.json?.catalogSync?.enabled === "boolean" &&
+      typeof settingsGet.json?.catalogSync?.sourceUrl === "string" &&
+      settingsGet.json.catalogSync.sourceUrl.startsWith("http") &&
+      typeof settingsGet.json?.catalogSync?.intervalMinutes === "number" &&
+      settingsGet.json.catalogSync.intervalMinutes >= 1,
+    JSON.stringify(settingsGet.json?.catalogSync),
+  );
+  const syncAnon = await jsonRequest("/api/admin/sync", { method: "POST" });
+  check("admin sync trigger requires auth (401)", syncAnon.status === 401);
+  const syncForged = await jsonRequest("/api/admin/sync", {
+    method: "POST",
+    headers: { cookie: "deco_admin_session=forged" },
+  });
+  check("admin sync trigger rejects a forged session (401)", syncForged.status === 401);
   const settingsByKey = await jsonRequest("/api/admin/settings", { headers: apiHeaders });
   check("settings API still accepts x-admin-api-key", settingsByKey.status === 200 && Boolean(settingsByKey.json?.settings));
   const badSettings = await jsonRequest("/api/admin/settings", {
@@ -504,7 +520,12 @@ async function main() {
   const settingsHtml = await settingsPage.text();
   check(
     "settings console renders for signed-in operator",
-    settingsPage.status === 200 && settingsHtml.includes("Shop settings") && settingsHtml.includes("Discord gift automation") && settingsHtml.includes("Email receipts (Gmail)"),
+    settingsPage.status === 200 &&
+      settingsHtml.includes("Shop settings") &&
+      settingsHtml.includes("Discord gift automation") &&
+      settingsHtml.includes("Email receipts (Gmail)") &&
+      settingsHtml.includes("Catalogue auto-fetch") &&
+      settingsHtml.includes("Check for new decos now"),
   );
   const settingsPageAnon = await fetch(`${base}/admin/settings`, { redirect: "manual" });
   check("settings console redirects anonymous visitors", settingsPageAnon.status >= 300 && settingsPageAnon.status < 400);

@@ -8,6 +8,7 @@ import type {
   AdminSettingsValues,
   DiscordAccountTestDTO,
   GmailTestDTO,
+  SyncResult,
   WalletTestDTO,
 } from "@/lib/types";
 import { CheckIcon } from "../icons";
@@ -44,6 +45,22 @@ function formatRate(rate: string): string {
   return Number.isFinite(numeric) ? `$${numeric.toFixed(2)}` : rate;
 }
 
+/** Deterministic UTC label (no locale/timezone differences between server and client). */
+function formatUtcTimestamp(iso: string | null): string {
+  if (!iso) return "Never";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Never";
+  return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+function feedHost(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+}
+
 export function AdminSettingsConsole({
   username,
   initial = null,
@@ -78,6 +95,10 @@ export function AdminSettingsConsole({
   const [gmailTesting, setGmailTesting] = useState(false);
   const [gmailTest, setGmailTest] = useState<GmailTestDTO | null>(null);
   const [gmailTestError, setGmailTestError] = useState<string | null>(null);
+
+  const [catalogSyncing, setCatalogSyncing] = useState(false);
+  const [catalogSyncMessage, setCatalogSyncMessage] = useState<string | null>(null);
+  const [catalogSyncError, setCatalogSyncError] = useState<string | null>(null);
 
   const handleUnauthorized = useCallback(() => {
     router.replace("/admin/login");
@@ -416,6 +437,37 @@ export function AdminSettingsConsole({
       setGmailTestError("Network error while sending the test email.");
     } finally {
       setGmailTesting(false);
+    }
+  }
+
+  async function handleCatalogSync() {
+    if (catalogSyncing) return;
+    setCatalogSyncing(true);
+    setCatalogSyncMessage(null);
+    setCatalogSyncError(null);
+    try {
+      const response = await fetch("/api/admin/sync", { method: "POST" });
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      if (!response.ok) {
+        const error = await readError(response, "Could not check the collectibles feed.");
+        setCatalogSyncError(error.message);
+        await load();
+        return;
+      }
+      const result = (await response.json()) as SyncResult;
+      setCatalogSyncMessage(
+        result.added > 0
+          ? `Added ${result.added} new collectible${result.added === 1 ? "" : "s"} — ${result.matched} already stocked.`
+          : `Up to date — no new collectibles among ${result.total} upstream entries.`,
+      );
+      await load();
+    } catch {
+      setCatalogSyncError("Network error while checking the collectibles feed.");
+    } finally {
+      setCatalogSyncing(false);
     }
   }
 
@@ -1468,6 +1520,114 @@ export function AdminSettingsConsole({
             and the Discord gift link once it is ready. Emails are only sent
             when Gmail SMTP is selected and saved.
           </p>
+        </section>
+
+        {/* ── Catalogue auto-fetch ────────────────────────────────────── */}
+        <section className="rounded-2xl border border-white/[0.07] bg-surface p-5 lg:col-span-2">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-[16px] font-bold text-white">
+                Catalogue auto-fetch
+              </h2>
+              <p className="mt-1 max-w-[660px] text-[12.5px] leading-relaxed text-muted">
+                The background worker checks the public collectibles feed on a
+                timer and adds any newly released drop to the shop. Existing
+                collectibles, curated previews, price overrides and hidden flags
+                are never touched.
+              </p>
+            </div>
+            <span
+              className={clsx(
+                "shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.05em]",
+                meta.catalogSync.enabled
+                  ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
+                  : "border-white/[0.1] bg-white/[0.04] text-muted",
+              )}
+            >
+              {meta.catalogSync.running
+                ? "Checking now"
+                : meta.catalogSync.enabled
+                  ? `Auto on · every ${meta.catalogSync.intervalMinutes} min`
+                  : "Auto-fetch off"}
+            </span>
+          </div>
+
+          <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-white/[0.06] bg-[#14101d] px-3.5 py-3">
+              <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-subtle">
+                Last checked
+              </dt>
+              <dd className="mt-1 text-[12.5px] font-semibold text-white">
+                {formatUtcTimestamp(meta.catalogSync.lastAttemptAt)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-[#14101d] px-3.5 py-3">
+              <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-subtle">
+                Last successful check
+              </dt>
+              <dd className="mt-1 text-[12.5px] font-semibold text-white">
+                {formatUtcTimestamp(meta.catalogSync.lastSuccessAt)}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-[#14101d] px-3.5 py-3">
+              <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-subtle">
+                Last result
+              </dt>
+              <dd className="mt-1 text-[12.5px] font-semibold text-white">
+                {meta.catalogSync.lastResult
+                  ? `${meta.catalogSync.lastResult.added} new · ${meta.catalogSync.lastResult.matched} already stocked`
+                  : "No runs yet"}
+              </dd>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-[#14101d] px-3.5 py-3">
+              <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-subtle">
+                Feed
+              </dt>
+              <dd
+                className="mt-1 truncate font-mono text-[12px] font-semibold text-white"
+                title={meta.catalogSync.sourceUrl}
+              >
+                {feedHost(meta.catalogSync.sourceUrl)}
+              </dd>
+            </div>
+          </dl>
+
+          {meta.catalogSync.lastError ? (
+            <p role="alert" className="mt-3 text-[12px] leading-relaxed text-[#fda4a6]">
+              Last check failed: {meta.catalogSync.lastError}
+            </p>
+          ) : null}
+          {catalogSyncError ? (
+            <p role="alert" className="mt-3 text-[12px] leading-relaxed text-[#fda4a6]">
+              {catalogSyncError}
+            </p>
+          ) : null}
+          {catalogSyncMessage ? (
+            <p
+              data-testid="catalog-sync-result"
+              className="mt-3 rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#57F287]"
+            >
+              {catalogSyncMessage}
+            </p>
+          ) : null}
+
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleCatalogSync()}
+              disabled={catalogSyncing}
+              className={clsx(SECONDARY_BUTTON, "h-9 px-3 text-[12px]")}
+            >
+              {catalogSyncing ? (
+                <RefreshIcon className="h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              {catalogSyncing ? "Checking feed…" : "Check for new decos now"}
+            </button>
+            <span className="text-[11.5px] text-subtle">
+              Run a check immediately instead of waiting for the next scheduled
+              one.
+            </span>
+          </div>
         </section>
 
         <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">

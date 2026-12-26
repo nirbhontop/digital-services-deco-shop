@@ -16,6 +16,9 @@ import type {
 } from "./types";
 import { parseFrameConfig } from "./pricing";
 
+export const DEFAULT_CATALOG_SOURCE_URL =
+  "https://api.discordquest.com/api/collectibles";
+
 const FETCH_TIMEOUT_MS = 20_000;
 const MAX_SOURCE_ENTRIES = 3000;
 const MAX_NORMALIZED_ITEMS = 3000;
@@ -1409,10 +1412,15 @@ function buildUpstreamHeaders(source: URL, token: string | undefined): Headers {
   return headers;
 }
 
-async function fetchUpstreamSource(source: URL): Promise<unknown> {
+async function fetchUpstreamSource(
+  source: URL,
+  options: { sendToken?: boolean } = {},
+): Promise<unknown> {
   const headers = buildUpstreamHeaders(
     source,
-    process.env.DISCORD_TOKEN?.trim() || undefined,
+    options.sendToken === false
+      ? undefined
+      : process.env.DISCORD_TOKEN?.trim() || undefined,
   );
 
   let response: Response;
@@ -1453,19 +1461,16 @@ async function fetchUpstreamSource(source: URL): Promise<unknown> {
 }
 
 /**
- * Fetches the configured source, normalizes its items and upserts them.
- * On update, only source-owned fields and lastSyncedAt are written.
- * customPriceOverrideCents, isHidden and firstSeenAt are never touched.
+ * Fetches the configured source, normalizes its items and adds every SKU that
+ * is not in the catalogue yet. Existing rows are never rewritten, so curated
+ * previews, official prices, operator overrides, hidden flags and drop
+ * freshness ages survive repeated syncs. New SKUs are inserted with
+ * firstSeenAt = lastSyncedAt = now so they sort first and carry the NEW tag
+ * for seven days.
  */
 export async function performSync(): Promise<SyncResult> {
-  const configuredUrl = process.env.DISCORD_SHOP_SOURCE_URL?.trim();
-  if (!configuredUrl) {
-    throw new SyncError(
-      "DISCORD_SHOP_SOURCE_URL is not configured. Seeded or cached catalogue items remain available.",
-      { status: 503, code: "SOURCE_NOT_CONFIGURED" },
-    );
-  }
-
+  const explicitUrl = process.env.DISCORD_SHOP_SOURCE_URL?.trim() || "";
+  const configuredUrl = explicitUrl || DEFAULT_CATALOG_SOURCE_URL;
   const sourceUrl = isValidHttpUrl(configuredUrl);
   if (!sourceUrl) {
     throw new SyncError(
@@ -1474,7 +1479,11 @@ export async function performSync(): Promise<SyncResult> {
     );
   }
 
-  const payload = await fetchUpstreamSource(sourceUrl);
+  // A token is only sent when the operator configured the source explicitly;
+  // the built-in public mirror never receives a Discord token.
+  const payload = await fetchUpstreamSource(sourceUrl, {
+    sendToken: Boolean(explicitUrl),
+  });
   const { items, skipped, skippedReasons } = normalizeUpstreamPayload(payload);
   if (items.length === 0) {
     throw new SyncError(
@@ -1489,41 +1498,38 @@ export async function performSync(): Promise<SyncResult> {
   const now = new Date();
   const existing = await prisma.shopItem.findMany({ select: { skuId: true } });
   const existingSkus = new Set(existing.map((item) => item.skuId));
+  const fresh = items.filter((item) => !existingSkus.has(item.skuId));
+  const matched = items.length - fresh.length;
 
-  const operations = items.map((item) => {
-    const sourceFields = {
-      name: item.name,
-      description: item.description,
-      category: item.category,
-      collection: item.collection,
-      assetUrl: item.assetUrl,
-      animatedAssetUrl: item.animatedAssetUrl,
-      animatedAssetKind: item.animatedAssetKind,
-      backdropUrl: item.backdropUrl,
-      bundleItems: JSON.stringify(item.bundleItems),
-      palette: item.palette,
-      paletteLabel: item.paletteLabel,
-      accentColor: item.accentColor,
-      officialPriceCents: item.officialPriceCents,
-      officialOrbPrice: item.officialOrbPrice,
-      frameData: item.frameData ? JSON.stringify(item.frameData) : null,
-    };
-
-    return prisma.shopItem.upsert({
+  const operations = fresh.map((item) =>
+    prisma.shopItem.upsert({
       where: { skuId: item.skuId },
-      // Protected fields (customPriceOverrideCents, isHidden, firstSeenAt)
-      // intentionally do not appear in this update block.
-      update: { ...sourceFields, lastSyncedAt: now },
+      // Never touch an existing row (including one inserted concurrently).
+      update: {},
       create: {
         skuId: item.skuId,
-        ...sourceFields,
+        name: item.name,
+        description: item.description,
+        category: item.category,
+        collection: item.collection,
+        assetUrl: item.assetUrl,
+        animatedAssetUrl: item.animatedAssetUrl,
+        animatedAssetKind: item.animatedAssetKind,
+        backdropUrl: item.backdropUrl,
+        bundleItems: JSON.stringify(item.bundleItems),
+        palette: item.palette,
+        paletteLabel: item.paletteLabel,
+        accentColor: item.accentColor,
+        officialPriceCents: item.officialPriceCents,
+        officialOrbPrice: item.officialOrbPrice,
+        frameData: item.frameData ? JSON.stringify(item.frameData) : null,
         customPriceOverrideCents: null,
         isHidden: false,
         firstSeenAt: now,
         lastSyncedAt: now,
       },
-    });
-  });
+    }),
+  );
 
   // Chunked transactions keep SQLite parameter counts well under the limit.
   const CHUNK_SIZE = 100;
@@ -1531,12 +1537,10 @@ export async function performSync(): Promise<SyncResult> {
     await prisma.$transaction(operations.slice(index, index + CHUNK_SIZE));
   }
 
-  const updated = items.filter((item) => existingSkus.has(item.skuId)).length;
-  const added = items.length - updated;
-
   return {
-    added,
-    updated,
+    added: fresh.length,
+    updated: 0,
+    matched,
     total: items.length,
     skipped,
     syncedAt: now.toISOString(),

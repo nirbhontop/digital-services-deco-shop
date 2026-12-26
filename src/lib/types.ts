@@ -109,11 +109,28 @@ export interface PriceRuleDTO {
 }
 
 export interface SyncResult {
+  /** New SKUs added to the shop by this sync. */
   added: number;
+  /** Existing rows rewritten by this sync (always 0: sync is additive). */
   updated: number;
+  /** Upstream SKUs already present in the catalogue, left untouched. */
+  matched: number;
   total: number;
   skipped: number;
   syncedAt: string;
+}
+
+/** Browser-safe view of the automatic catalogue refresh (/admin/settings). */
+export interface CatalogSyncStatusDTO {
+  enabled: boolean;
+  sourceUrl: string;
+  intervalMinutes: number;
+  running: boolean;
+  lastAttemptAt: string | null;
+  lastSuccessAt: string | null;
+  lastResult: SyncResult | null;
+  lastError: string | null;
+  nextRunAt: string | null;
 }
 
 export interface ApiErrorBody {
@@ -262,6 +279,7 @@ export interface AdminSettingsDTO {
     configured: boolean;
     source: "saved" | "environment" | "none";
   };
+  catalogSync: CatalogSyncStatusDTO;
   discordReady: boolean;
   issues: string[];
 }

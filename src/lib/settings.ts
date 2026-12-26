@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getCatalogSyncStatus } from "./catalog-sync";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { getEnv } from "./env";
 import {
@@ -585,6 +586,8 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
     }
   }
 
+  const catalogSync = await getCatalogSyncStatus();
+
   return {
     settings: toValues(),
     ltcWallet: walletCheck.valid
@@ -601,6 +604,7 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
       configured: Boolean(settings.gmailAppPassword),
       source: gmailSecretSource,
     },
+    catalogSync,
     discordReady,
     issues,
   };

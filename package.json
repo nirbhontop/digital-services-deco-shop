@@ -20,6 +20,7 @@
     "gift:test": "tsx scripts/gift-flow.test.ts",
     "live:test": "tsx scripts/live-flow.test.ts",
     "gmail:test": "tsx scripts/gmail-flow.test.ts",
+    "catalog:test": "tsx scripts/catalog-sync.test.ts",
     "bot": "node bot/index.js",
     "bot:register": "node bot/register-commands.js"
   },
