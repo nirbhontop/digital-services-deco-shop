@@ -1,13 +1,16 @@
-# Digital Services Deco Shop — Discord Collectibles Storefront
+# Decor Vault — Discord Collectibles Storefront
+
+![Decor Vault](public/decor-vault-logo.svg)
 
 A full-stack Discord Collectibles showcase with a New Year midnight-gala
 storefront, custom mapped pricing, Litecoin-only checkout with live order
 tracking, an operator console, and optional automatic Discord gift fulfillment.
 
-The frontend is a custom Sora / Plus Jakarta Sans / Instrument Serif storefront:
-inky navy surfaces, champagne-gold accents, glass panels, full-viewport
-particle field and collectible previews that auto-play while in view — with the
-checkout, Help Center and back-office backend integrated underneath it.
+The frontend is the Decor Vault storefront built in Sora / Plus Jakarta Sans /
+Instrument Serif: inky navy surfaces, champagne-gold accents, glass panels,
+full-viewport particle field and collectible previews that auto-play while in
+view — with the checkout, Help Center and back-office backend integrated
+underneath it.
 
 ---
 
@@ -19,6 +22,12 @@ checkout, Help Center and back-office backend integrated underneath it.
   1 hidden Chococat) across 112 collections, 6 categories:
   Avatar Decorations (777), Profile Effects (403), Nameplates (336), Profile
   Frames (91), Banners (110) and Bundles (310).
+- **Decor Vault identity**: a custom champagne-gold vault-dial emblem with a
+  faceted gemstone core (`BrandGlyph` in `src/components/BrandMark.tsx`,
+  standalone marks in `public/decor-vault-mark.svg` and
+  `public/decor-vault-logo.svg`, favicon in `src/app/icon.svg`) and the
+  "Decor Vault / Collectibles" wordmark across the header, footer, Help Center,
+  emails and admin consoles.
 - **New Year redesign**: midnight-navy + champagne-gold palette, Sora display
   typography, Instrument Serif italic accents, glass header/toolbar, sunburst
   hero with a floating fan of featured collectibles, trust strip and a
@@ -52,8 +61,10 @@ checkout, Help Center and back-office backend integrated underneath it.
 - Inspector / preview: stack collectibles on a live profile, copy a formatted
   order line (`Name | SKU | Price`), and **Buy with LTC** at the mapped price in
   the champagne-gold primary style shared with checkout and Help Center.
-- Help Center (`/help`) uses the same midnight-gold hero, glass owner card,
-  four-step guide and FAQ accordion.
+- Help Center (`/help`) uses the same midnight-gold hero, glass **Vault
+  support** card, four-step guide and FAQ accordion. External Discord support
+  invite links and owner IDs are removed for now; the page is self-service with
+  "contact links coming soon" messaging.
 - Responsive layout from 390 px mobile (single column, compact header) through
   tablet and desktop 4-column masonry.
 

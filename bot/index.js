@@ -179,7 +179,7 @@ const HANDLERS = new Map([
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 client.once(Events.ClientReady, (readyClient) => {
-  console.log(`Deco admin bot online as ${readyClient.user.tag}. API: ${API_BASE}`);
+  console.log(`Decor Vault admin bot online as ${readyClient.user.tag}. API: ${API_BASE}`);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {

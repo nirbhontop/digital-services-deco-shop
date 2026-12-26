@@ -1393,7 +1393,7 @@ function isDiscordApiHost(hostname: string): boolean {
 function buildUpstreamHeaders(source: URL, token: string | undefined): Headers {
   const headers = new Headers({
     Accept: "application/json",
-    "User-Agent": "deco-collectibles-sync/1.0",
+    "User-Agent": "decor-vault-sync/1.0",
   });
 
   if (token) {

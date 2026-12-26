@@ -1,4 +1,4 @@
-// Prisma schema for the Deco Collectibles Shop.
+// Prisma schema for the Decor Vault collectibles shop.
 // SQLite keeps local setup zero-config; switch the datasource provider to
 // "postgresql" to deploy on a managed Postgres database.
 

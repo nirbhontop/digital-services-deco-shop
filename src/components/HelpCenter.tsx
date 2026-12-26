@@ -1,14 +1,8 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
-import { CopyButton } from "./CopyButton";
+import { BrandGlyph } from "./BrandMark";
 import { ArrowRightIcon } from "./checkout/CheckoutUi";
-import {
-  ChatIcon,
-  ExternalLinkIcon,
-  HelpIcon,
-  ShieldIcon,
-  SparkleIcon,
-} from "./icons";
+import { HelpIcon, ShieldIcon, SparkleIcon } from "./icons";
 
 const QUICK_STEPS: Array<{ title: string; body: string }> = [
   {
@@ -48,19 +42,19 @@ const FAQS: Array<{ q: string; a: string }> = [
   },
   {
     q: "The timer expired before I paid. What now?",
-    a: "If a payment lands after the quote window for the exact amount, our watcher may still match it and deliver automatically. If it does not appear on your order page within a few minutes, join the support server with your order number and transaction ID.",
+    a: "If a payment lands after the quote window for the exact amount, our watcher may still match it and deliver automatically. Keep the order page open for a few minutes; if it still does not appear there, keep your order number and transaction ID ready for support.",
   },
   {
     q: "I sent the wrong amount or the wrong coin.",
-    a: "Underpayments are not credited automatically. Join the support server with your order number, transaction ID and a screenshot of the sent transaction and the team will look into it.",
+    a: "Underpayments are not credited automatically. Do not send a second payment while the first is being reviewed. Keep your order number, transaction ID and a screenshot of the sent transaction ready for support.",
   },
   {
     q: "Why is the price different from Discord's official price?",
     a: "Listings show the official Discord price struck through next to the shop's mapped price in USD. The LTC amount you pay is locked at checkout when the quote is created, so later price or rate changes do not affect open orders.",
   },
   {
-    q: "How do I contact the owner?",
-    a: "Join the Discord support server and open a ticket or DM the owner. The owner's Discord user ID is listed on this page so you can verify you are speaking to the right account.",
+    q: "How do I reach support?",
+    a: "Support contact links are coming soon. For now, these guides and your order page cover checkout, payment and delivery, and every receipt is emailed to the address entered at checkout.",
   },
 ];
 
@@ -93,19 +87,16 @@ export function HelpCenter() {
             </h1>
             <p className="mt-3 max-w-[500px] text-[13.5px] leading-relaxed text-[#c4c9d6]">
               Quick guides for paying with Litecoin, tracking an order and
-              claiming your Discord gift — plus a direct line to the{" "}
-              {BRAND.name} team on Discord.
+              claiming your Discord gift — everything for a smooth run through{" "}
+              {BRAND.name}.
             </p>
             <div className="mt-5 flex flex-wrap items-center gap-2.5">
               <a
-                href={BRAND.supportServerUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+                href="#help-steps-heading"
                 className="gold-button inline-flex h-10 items-center gap-2 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b1120]"
               >
-                <ChatIcon className="h-4 w-4" />
-                Join the support server
-                <ExternalLinkIcon className="h-3.5 w-3.5" />
+                <HelpIcon className="h-4 w-4" />
+                Read quick guides
               </a>
               <Link
                 href="/"
@@ -117,53 +108,43 @@ export function HelpCenter() {
             </div>
           </div>
 
-          {/* Owner card */}
+          {/* Vault support card */}
           <aside className="w-full shrink-0 rounded-2xl border border-white/[0.09] bg-[#070b16]/75 p-4 shadow-[0_24px_60px_-36px_rgba(0,0,0,0.95)] backdrop-blur sm:w-[300px]">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted">
-                Shop owner
+                Vault support
               </p>
               <ShieldIcon className="h-4 w-4 text-gold" />
             </div>
             <div className="mt-3 flex items-center gap-3">
-              <span className="gold-button flex h-11 w-11 shrink-0 items-center justify-center rounded-xl font-display text-[13px] font-black">
-                DS
-              </span>
+              <BrandGlyph className="h-11 w-11 shrink-0 drop-shadow-[0_4px_16px_rgba(242,198,109,0.35)]" />
               <div className="min-w-0">
-                <p className="text-[13.5px] font-bold text-[#fbf8f0]">
-                  {BRAND.company}
+                <p className="font-display text-[15px] font-bold tracking-[-0.02em] text-[#fbf8f0]">
+                  {BRAND.name}
                 </p>
-                <p className="text-[11.5px] text-muted">Owner · Discord</p>
+                <p className="text-[11.5px] text-muted">
+                  {BRAND.tagline} · Self-service
+                </p>
               </div>
             </div>
             <div className="mt-3.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-subtle">
-                Owner user ID
+                Receipts &amp; tracking
               </p>
-              <p className="mt-1 break-all font-mono text-[13px] font-semibold text-gold-bright">
-                {BRAND.ownerDiscordId}
+              <p className="mt-1 text-[12px] leading-relaxed text-[#d7dae3]">
+                Order updates and receipts go to the email entered at checkout.
+                Keep that order page bookmarked.
               </p>
             </div>
-            <CopyButton
-              text={BRAND.ownerDiscordId}
-              label="Copy owner ID"
-              copiedLabel="Owner ID copied"
-              variant="compact"
-              className="mt-2.5 w-full justify-center"
-            />
-            <p className="mt-3 text-[11px] leading-relaxed text-subtle">
-              Reach the owner inside the support server. Verify the ID above
-              before sharing order details.
-            </p>
-            <a
-              href={BRAND.supportServerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2.5 py-2 font-mono text-[11px] text-[#c7ccd8] transition hover:border-gold/40 hover:text-gold-bright"
-            >
-              <span className="truncate">{BRAND.supportServerUrl}</span>
-              <ExternalLinkIcon className="h-3.5 w-3.5 shrink-0" />
-            </a>
+            <div className="mt-2.5 rounded-xl border border-gold/20 bg-gold/[0.05] px-3 py-2.5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-gold">
+                Live support
+              </p>
+              <p className="mt-1 text-[12px] leading-relaxed text-[#c4c9d6]">
+                Contact links are coming soon. Until then, the guides below and
+                your order page cover checkout, payment and delivery.
+              </p>
+            </div>
           </aside>
         </div>
       </section>
@@ -174,7 +155,7 @@ export function HelpCenter() {
           <SparkleIcon className="h-4 w-4 text-gold" />
           <h2
             id="help-steps-heading"
-            className="font-display text-[19px] font-bold tracking-[-0.02em] text-[#fbf8f0]"
+            className="scroll-mt-24 font-display text-[19px] font-bold tracking-[-0.02em] text-[#fbf8f0]"
           >
             From checkout to gift link in four steps
           </h2>
@@ -237,23 +218,21 @@ export function HelpCenter() {
       <section className="mt-9 flex flex-col items-start justify-between gap-4 rounded-2xl border border-gold/25 bg-gold/[0.055] px-5 py-5 sm:flex-row sm:items-center">
         <div>
           <h2 className="font-display text-[16px] font-bold tracking-[-0.015em] text-[#fbf8f0]">
-            Still stuck? Bring your order number.
+            Still stuck? Keep your order number handy.
           </h2>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-            Open a ticket in the support server and include your order number,
-            transaction ID and what you expected to happen.
+            Start with the guides above and your order page. Live support
+            contacts are coming soon — keep your receipt email and order number
+            ready.
           </p>
         </div>
-        <a
-          href={BRAND.supportServerUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        <Link
+          href="/"
           className="gold-button inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-4 text-[13px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 focus-visible:ring-offset-2 focus-visible:ring-offset-base"
         >
-          <ChatIcon className="h-4 w-4" />
-          Open Discord
-          <ExternalLinkIcon className="h-3.5 w-3.5" />
-        </a>
+          Back to the shop
+          <ArrowRightIcon className="h-3.5 w-3.5" />
+        </Link>
       </section>
     </div>
   );

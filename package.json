@@ -1,9 +1,9 @@
 {
-  "name": "deco-collectibles-shop",
+  "name": "decor-vault",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "An auto-updating Discord Collectibles showcase with custom mapped prices, Litecoin checkout, live order tracking and an automated fulfillment console.",
+  "description": "Decor Vault — an auto-updating Discord Collectibles storefront with custom mapped prices, Litecoin checkout, live order tracking and an automated fulfillment console.",
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",

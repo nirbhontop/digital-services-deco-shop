@@ -9,6 +9,7 @@ import {
   type OrderStatusValue,
 } from "@/lib/order-status";
 import { formatDateTimeUtc, formatRate, formatUsd } from "@/lib/format";
+import { BRAND } from "@/lib/brand";
 import type {
   AdminOrderDetail,
   AdminOrderSummary,
@@ -995,7 +996,7 @@ export function AdminOrdersConsole({ username }: { username: string }) {
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-            Digital Services Deco Shop · Operator console
+            {BRAND.name} · Operator console
           </p>
           <h1 className="mt-2 text-[28px] font-bold leading-[1.05] tracking-[-0.02em] text-white sm:text-[36px]">
             Orders &amp; fulfillment

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import clsx from "clsx";
+import { BRAND } from "@/lib/brand";
 import { formatRelativeTime } from "@/lib/time";
 import type { ShopItemDTO } from "@/lib/types";
 import { SwapMedia } from "./AssetMedia";
@@ -251,9 +252,7 @@ export function StorefrontHero({
 
           <p className="mt-5 max-w-[54ch] text-[14.5px] leading-relaxed text-[#b4bbcd] sm:text-[15.5px]">
             Step into the new year with genuine Discord collectibles at{" "}
-            <span className="font-semibold text-[#fbf8f0]">
-              Digital Services Deco Shop
-            </span>{" "}
+            <span className="font-semibold text-[#fbf8f0]">{BRAND.name}</span>{" "}
             — avatar decorations, profile effects, nameplates, frames and
             bundles. Live previews, Litecoin checkout, real gift delivery.
           </p>

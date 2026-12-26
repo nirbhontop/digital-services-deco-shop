@@ -1,4 +1,4 @@
-// End-to-end smoke test for the Deco storefront: catalogue + pricing APIs,
+// End-to-end smoke test for the Decor Vault storefront: catalogue + pricing APIs,
 // LTC checkout, the webhook processor, operator auth and fulfillment.
 // Runs against a live server (npm run start / npm run dev) using the same .env.
 //
@@ -86,10 +86,9 @@ async function main() {
   check("home renders the Discord collectibles UI", homeHtml.includes("Search collectibles") && homeHtml.includes("Compare official"));
   check("home embeds the seeded catalogue", homeHtml.includes("Doctor Doom") && homeHtml.includes("Avatar Decorations"));
   check(
-    "home carries the Digital Services Deco Shop brand + Help Center link",
-    homeHtml.includes("Digital Services") &&
-      homeHtml.includes("Deco Shop") &&
-      homeHtml.includes("Digital Services Deco Shop") &&
+    "home carries the Decor Vault brand + Help Center link",
+    homeHtml.includes("Decor Vault") &&
+      homeHtml.includes("Collectibles") &&
       homeHtml.includes("/help"),
   );
 
@@ -98,12 +97,14 @@ async function main() {
   const helpHtml = await help.text();
   check("GET /help returns 200", help.status === 200);
   check(
-    "help page shows the Help Center, support invite and owner ID",
+    "help page shows Decor Vault self-service support with no Discord invite link",
     helpHtml.includes("Help Center") &&
-      helpHtml.includes("https://discord.gg/8fVhGxGyt6") &&
-      helpHtml.includes("769626723888922624") &&
-      helpHtml.includes("Shop owner") &&
-      helpHtml.includes("Litecoin"),
+      helpHtml.includes("Decor Vault") &&
+      helpHtml.includes("Vault support") &&
+      helpHtml.includes("Live support") &&
+      helpHtml.includes("Litecoin") &&
+      !helpHtml.includes("discord.gg") &&
+      !helpHtml.includes("supportServerUrl"),
   );
   check(
     "help page links back to the storefront",

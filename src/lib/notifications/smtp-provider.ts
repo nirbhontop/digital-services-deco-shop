@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { BRAND } from "../brand";
 import type { AppEnv } from "../env";
 import type {
   NotificationProvider,
@@ -49,7 +50,7 @@ export class SmtpNotificationProvider implements NotificationProvider {
 
   async sendOrderCreated(order: OrderNotificationContext): Promise<void> {
     await this.send(order, `Order ${order.orderNumber} — complete your LTC payment`, [
-      `Thanks for your order at Digital Services Deco Shop.`,
+      `Thanks for your order at ${BRAND.name}.`,
       "",
       `Item: ${order.productName}`,
       `Amount due: ${order.expectedLtcAmount} LTC (quote locked at ${order.ltcUsdRate} USD/LTC)`,
@@ -76,7 +77,7 @@ export class SmtpNotificationProvider implements NotificationProvider {
     deliveryPayload: string | null,
   ): Promise<void> {
     const lines = [
-      `Your order from Digital Services Deco Shop is ready.`,
+      `Your order from ${BRAND.name} is ready.`,
       "",
       `Item: ${order.productName}`,
       `Order number: ${order.orderNumber}`,

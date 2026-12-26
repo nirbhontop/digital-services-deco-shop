@@ -252,7 +252,7 @@ async function main(): Promise<void> {
         (mail) =>
           mail.to.includes("buyer@example.com") &&
           mail.from.includes(ACCOUNT) &&
-          mail.from.includes("Digital Services Deco Shop"),
+          mail.from.includes("Decor Vault"),
       ),
       JSON.stringify(captured.map((mail) => ({ from: mail.from, to: mail.to }))),
     );

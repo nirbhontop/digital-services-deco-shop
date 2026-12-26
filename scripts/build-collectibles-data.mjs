@@ -330,7 +330,7 @@ function cachePath(cacheDir, key) {
 
 async function fetchJson(url, headers = {}) {
   const response = await fetch(url, {
-    headers: { Accept: "application/json", "User-Agent": "deco-collectibles-data/1.0", ...headers },
+    headers: { Accept: "application/json", "User-Agent": "decor-vault-data/1.0", ...headers },
   });
   if (!response.ok) {
     throw new Error(`${url} returned HTTP ${response.status}`);

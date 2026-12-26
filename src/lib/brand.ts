@@ -1,8 +1,7 @@
-/** Shop identity, support links and owner details (single source of truth). */
+/** Shop identity (single source of truth). */
 export const BRAND = {
-  name: "Digital Services Deco Shop",
-  shortName: "Deco Shop",
-  company: "Digital Services",
-  supportServerUrl: "https://discord.gg/8fVhGxGyt6",
-  ownerDiscordId: "769626723888922624",
+  name: "Decor Vault",
+  shortName: "Decor Vault",
+  company: "Decor Vault",
+  tagline: "Collectibles",
 } as const;

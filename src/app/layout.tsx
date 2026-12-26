@@ -15,8 +15,7 @@ export const metadata: Metadata = {
     default: `${BRAND.name} — Discord Collectibles`,
     template: `%s · ${BRAND.name}`,
   },
-  description:
-    "Preview avatar decorations, profile effects, nameplates, collection banners and bundles on a live Discord-style profile. Compare official prices with custom mapped prices and pay with Litecoin at Digital Services Deco Shop.",
+  description: `Preview avatar decorations, profile effects, nameplates, collection banners and bundles on a live Discord-style profile. Compare official prices with custom mapped prices and pay with Litecoin at ${BRAND.name}.`,
   applicationName: BRAND.name,
   keywords: [
     "Discord Collectibles",

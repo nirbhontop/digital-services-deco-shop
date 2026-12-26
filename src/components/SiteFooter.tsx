@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "@/lib/brand";
 import { BrandMark } from "./BrandMark";
-import { ExternalLinkIcon, HelpIcon } from "./icons";
+import { HelpIcon } from "./icons";
 
 export function SiteFooter() {
   const year = new Date().getFullYear();
@@ -40,15 +40,6 @@ export function SiteFooter() {
               <HelpIcon className="h-3.5 w-3.5" />
               Help Center
             </Link>
-            <a
-              href={BRAND.supportServerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold text-[#b9c1d4] transition hover:bg-white/[0.05] hover:text-gold-bright focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-            >
-              Support server
-              <ExternalLinkIcon className="h-3 w-3" />
-            </a>
             <Link
               href="/admin/login"
               className="rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium text-subtle transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
@@ -59,10 +50,7 @@ export function SiteFooter() {
         </div>
         <div className="text-[11.5px] leading-relaxed lg:text-right">
           <p>
-            © {year} {BRAND.name}. Owner{" "}
-            <span className="font-mono text-[11px] text-gold/80">
-              {BRAND.ownerDiscordId}
-            </span>
+            © {year} {BRAND.name}. All rights reserved.
           </p>
           <p className="mt-1 max-w-xl">
             Live previews use real collectible assets served from the Discord

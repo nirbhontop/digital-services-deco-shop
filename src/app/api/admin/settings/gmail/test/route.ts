@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { jsonError, jsonOk, parseJsonBody } from "@/lib/api";
 import { verifyAdminAccess } from "@/lib/auth";
+import { BRAND } from "@/lib/brand";
 import {
   isValidGmailAppPassword,
   normalizeGmailAddress,
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest): Promise<Response> {
     const result: GmailTestDTO = {
       ok: true,
       to: user,
-      message: `Test email sent to ${user}. Check the inbox (and spam) for a message from Digital Services Deco Shop.`,
+      message: `Test email sent to ${user}. Check the inbox (and spam) for a message from ${BRAND.name}.`,
     };
     return jsonOk(result);
   } catch (error) {

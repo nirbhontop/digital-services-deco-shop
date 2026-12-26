@@ -5,7 +5,7 @@ import { BRAND } from "@/lib/brand";
 
 export const metadata: Metadata = {
   title: "Help Center",
-  description: `Support, LTC checkout guides and Discord invite for ${BRAND.name}.`,
+  description: `Self-service guides for LTC checkout, order tracking and Discord gift delivery at ${BRAND.name}.`,
 };
 
 export default function HelpPage() {

@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { BRAND } from "../brand";
 import { normalizeGmailAppPassword } from "../gmail";
 import type {
   NotificationProvider,
@@ -7,7 +8,7 @@ import type {
 
 export const GMAIL_SMTP_HOST = "smtp.gmail.com";
 export const GMAIL_SMTP_PORT = 465;
-export const GMAIL_FROM_NAME = "Digital Services Deco Shop";
+export const GMAIL_FROM_NAME = BRAND.name;
 
 export interface GmailProviderOptions {
   /** Test seam: supply a preconfigured nodemailer transport. */
@@ -48,7 +49,7 @@ function orderCreatedMessage(order: OrderNotificationContext): EmailMessage {
   return {
     subject: `Order ${order.orderNumber} — complete your LTC payment`,
     lines: [
-      "Thanks for your order at Digital Services Deco Shop.",
+      `Thanks for your order at ${BRAND.name}.`,
       "",
       `Item: ${order.productName}`,
       `Amount due: ${order.expectedLtcAmount} LTC (quote locked at ${order.ltcUsdRate} USD/LTC)`,
@@ -82,7 +83,7 @@ function deliveryMessage(
   deliveryPayload: string | null,
 ): EmailMessage {
   const lines = [
-    "Your order from Digital Services Deco Shop is ready.",
+    `Your order from ${BRAND.name} is ready.`,
     "",
     `Item: ${order.productName}`,
     `Order number: ${order.orderNumber}`,
@@ -131,9 +132,9 @@ export class GmailNotificationProvider implements NotificationProvider {
     await this.transporter.sendMail({
       from: this.from,
       to,
-      subject: "Gmail test — Digital Services Deco Shop",
+      subject: `Gmail test — ${BRAND.name}`,
       text: [
-        "This is a test email from your Digital Services Deco Shop.",
+        `This is a test email from your ${BRAND.name}.`,
         "",
         "If you are reading this, buyers will receive order, payment and delivery receipts through this Gmail account.",
       ].join("\n"),
