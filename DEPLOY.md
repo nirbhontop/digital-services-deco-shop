@@ -329,6 +329,24 @@ Caddy obtains/renews Let's Encrypt once DNS points to the host and 80/443 are op
 2. Confirm `adb connect 127.0.0.1:21503`, `adb devices` shows `127.0.0.1:21503 device`. ADB ports (21503/5555/5037) stay localhost-only — never expose them through firewall/router.
 3. Disable lock screen, animations and auto-updates; keep the VM rendered in the active desktop session. Pin a stable Discord version; UI updates may need `worker/selectors.json` tuning.
 
+### One-shot host preparation (batch)
+
+Run `scripts\rdp-prepare.bat` after first boot or a reboot to preflight the host and prepare everything except starting the worker. Output is mirrored to `logs\rdp-prepare-<timestamp>.log` (UTF-8); exit codes are `0` ready, `1` critical failure, `2` invalid usage.
+
+```bat
+scripts\rdp-prepare.bat                         :: full prep, single-RDP profile
+scripts\rdp-prepare.bat --with-shkeeper         :: also start the SHKeeper Compose profile
+scripts\rdp-prepare.bat --skip-memu             :: prep stack + worker venv only
+scripts\rdp-prepare.bat --check-only            :: read-only readiness report, non-zero until ready
+```
+
+- **Preflight**: resolves the repo root from `%~dp0..`; resolves `docker`, `node`, `npm`, `python`, `adb` and `memuc.exe`, printing every missing path it checked. A missing `.env` copies `.env.example` to `.env` only when absent (never overwrites existing secrets), then exits `1` so you fill real values.
+- **Guards**: refuses `PAYMENT_PROVIDER=mock` on the production Compose stack (`NODE_ENV=production`) unless `--allow-mock` is passed for a local sandbox. Refuses `MAX_CONCURRENT_MEMU` above `1` unless `--allow-two-memu` is passed (split-host SHKeeper only; the 12 GB single-RDP budget is one VM).
+- **Prepare mode**: starts Docker Desktop if the daemon is down, runs a bounded `scripts/prune-artifacts.ps1 -SkipPostgresVacuum`, runs `docker compose --env-file .env -f docker-compose.yml up -d --build` (adds `--profile shkeeper` with `--with-shkeeper`), waits for `GET http://127.0.0.1:3000/api/health` = 200, runs `scripts/verify-stack.ps1`, then creates/updates `worker/.venv` from `worker/requirements.txt` (pip runs only when the requirements hash changes).
+- **MEmu/ADB**: lists VMs, starts only instance `0` if stopped, waits up to 180s for `127.0.0.1:21503` `sys.boot_completed=1` (override `RDP_PREPARE_ADB_TIMEOUT` if needed), runs `scripts/memu-watchdog.ps1 -Once`, and rechecks ADB. Skipped by `--skip-memu`.
+- **Never auto-starts live fulfillment**: it prints the dry-run command instead: `worker\.venv\Scripts\python.exe worker\main.py --dry-run` (stops before the final Buy tap and records a `/hold` + screenshot). After that hold appears in `/admin/orders`, start the live worker with `scripts/bootstrap-rdp.ps1`.
+- **`--check-only`**: makes no changes (prune runs with `-DryRun`, no compose up, no venv install, no MEmu boot/watchdog) and exits non-zero until the .env guards, Docker daemon, `/api/health`, worker venv/stamp/imports, and MEmu/ADB checks all pass.
+
 ### Bootstrap
 
 Prerequisites: Python 3.11+, Android platform-tools `adb` (or MEmu's `adb.exe`), MEmu, app healthy on `127.0.0.1:3000`, `.env` populated.
