@@ -119,7 +119,6 @@ export async function POST(
         include: {
           item: true,
           logs: { orderBy: { createdAt: "asc" } },
-          purchaseAttempts: { orderBy: { createdAt: "desc" } },
         },
       });
     });

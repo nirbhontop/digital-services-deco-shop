@@ -105,8 +105,8 @@ async function runAdapterForOrder(
 /**
  * Moves a `paid` order into fulfillment exactly once using an atomic
  * status claim (`paid` -> `pending_fulfillment`). Concurrent webhook retries or
- * worker sweeps observe count = 0 and do nothing. If the configured adapter
- * delivers immediately (discord_gift), the order goes straight to `delivered`.
+ * worker sweeps observe count = 0 and do nothing. The MEmu worker adapter
+ * leaves the order in `pending_fulfillment` for the RDP worker to claim.
  */
 export async function queueFulfillment(orderId: string): Promise<QueueOutcome> {
   const adapter = await getFulfillmentAdapter();
@@ -132,10 +132,11 @@ export async function queueFulfillment(orderId: string): Promise<QueueOutcome> {
 
 /**
  * Operator-triggered retry for an order already sitting in
- * `pending_fulfillment` (for example after completing Discord's email
- * authorization for error 100056 and clicking "Retry Discord purchase").
- * Never re-credits payment and never runs for orders that are not pending
- * fulfillment.
+ * `pending_fulfillment` (for example after tuning the MEmu selectors or
+ * confirming an issue on the emulator). Never re-credits payment and never
+ * runs for orders that are not pending fulfillment. The
+ * `fulfillment_retry_requested` log lets the worker ignore its local hold
+ * cooldown for this order on the next heartbeat.
  */
 export async function retryPendingFulfillment(
   orderId: string,

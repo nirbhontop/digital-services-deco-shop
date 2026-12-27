@@ -380,10 +380,17 @@ async function main() {
     JSON.stringify(settingsGet.json).slice(0, 240),
   );
   check(
-    "settings never expose the raw Discord token field",
+    "settings never expose legacy Discord token/card fields",
     settingsGet.json?.settings?.discordAccountToken === undefined &&
-      typeof settingsGet.json?.discordToken?.configured === "boolean" &&
-      typeof settingsGet.json?.discordToken?.source === "string",
+      settingsGet.json?.discordToken === undefined &&
+      settingsGet.json?.settings?.discordPaymentSourceId === undefined,
+  );
+  check(
+    "settings include Hostinger SMTP status (no secret)",
+    settingsGet.json?.settings?.smtpHost !== undefined &&
+      settingsGet.json?.smtp?.configured === false &&
+      settingsGet.json?.smtp?.source === "none",
+    JSON.stringify(settingsGet.json?.smtp),
   );
   check(
     "settings include notification provider + Gmail status (no secret)",
@@ -515,8 +522,19 @@ async function main() {
   );
   const walletTestAnon = await jsonRequest("/api/admin/settings/wallet/test", { method: "POST", body: {} });
   check("wallet test requires auth (401)", walletTestAnon.status === 401);
-  const discordTestAnon = await jsonRequest("/api/admin/settings/discord/test", { method: "POST", body: {} });
-  check("Discord account test requires auth (401)", discordTestAnon.status === 401);
+  const smtpTestAnon = await jsonRequest("/api/admin/settings/smtp/test", { method: "POST", body: {} });
+  check("SMTP test requires auth (401)", smtpTestAnon.status === 401);
+  const smtpTestMissing = await jsonRequest("/api/admin/settings/smtp/test", {
+    method: "POST",
+    headers: adminCookie,
+    body: { smtpHost: "smtp.hostinger.com", smtpPort: 465, smtpSecure: true, smtpUser: "", smtpPassword: "" },
+  });
+  check(
+    "SMTP test rejects missing mailbox credentials without network",
+    smtpTestMissing.status === 400 &&
+      Boolean(smtpTestMissing.json?.details?.smtpUser),
+    JSON.stringify(smtpTestMissing.json),
+  );
   const settingsPage = await fetch(`${base}/admin/settings`, { headers: { cookie: cookieHeader } });
   const settingsHtml = await settingsPage.text();
   check(
@@ -524,7 +542,7 @@ async function main() {
     settingsPage.status === 200 &&
       settingsHtml.includes("Shop settings") &&
       settingsHtml.includes("Discord gift automation") &&
-      settingsHtml.includes("Email receipts (Gmail)") &&
+      settingsHtml.includes("Email receipts (Hostinger SMTP)") &&
       settingsHtml.includes("Catalogue auto-fetch") &&
       settingsHtml.includes("Check for new decos now"),
   );
@@ -539,7 +557,7 @@ async function main() {
   const detail = await jsonRequest(`/api/admin/orders/${order.orderNumber}`, { headers: adminCookie });
   check("admin detail lookup by order number", detail.status === 200 && detail.json?.order?.id === order.id && detail.json.order.logs.length >= 2);
   check("admin detail exposes full buyer email + item", detail.json?.order?.buyerEmail === "buyer+smoke@example.com" && detail.json?.order?.item?.skuId === DOOM_SKU);
-  check("admin detail includes purchase attempts list", Array.isArray(detail.json?.order?.purchaseAttempts) && detail.json.order.purchaseAttempts.length === 0);
+  check("admin detail omits legacy purchase attempts list", detail.json?.order?.purchaseAttempts === undefined);
   const retryManual = await jsonRequest(`/api/admin/orders/${order.id}/retry`, {
     method: "POST",
     headers: adminCookie,

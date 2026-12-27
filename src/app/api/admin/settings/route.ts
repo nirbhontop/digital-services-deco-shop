@@ -14,9 +14,9 @@ export const dynamic = "force-dynamic";
 /**
  * GET /api/admin/settings
  *
- * Operator runtime configuration for live LTC payments and automatic Discord
- * gift purchasing. The Discord account token is never returned; only whether
- * one is configured, where it came from, and a last-4 marker.
+ * Operator runtime configuration for payments, the MEmu worker fulfillment
+ * mode and buyer notifications. Saved SMTP/Gmail passwords are never
+ * returned; only whether they are configured and where they came from.
  *
  * Auth: admin session cookie (console) or ADMIN_API_KEY header/bearer.
  */
@@ -41,9 +41,9 @@ export async function GET(request: NextRequest): Promise<Response> {
  * PATCH /api/admin/settings
  *
  * Partial update; omitted fields keep their saved/env value. Leaving
- * `discordAccountToken` empty keeps the current token (send
- * `clearDiscordAccountToken: true` to remove it). Returns the updated
- * browser-safe settings snapshot.
+ * `smtpPassword` or `gmailAppPassword` empty keeps the current secret (send
+ * `clearSmtpPassword: true` / `clearGmailAppPassword: true` to remove it).
+ * Returns the updated browser-safe settings snapshot.
  */
 export async function PATCH(request: NextRequest): Promise<Response> {
   const auth = verifyAdminAccess(request);

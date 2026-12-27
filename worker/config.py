@@ -38,6 +38,8 @@ class Settings:
     memu_instance_index: int
     memuc_path: str
     discord_package: str
+    google_play_package: str
+    google_play_password: str
     poll_interval_seconds: int
     lease_seconds: int
     request_timeout_seconds: int
@@ -92,6 +94,10 @@ def load_settings() -> Settings:
         memu_instance_index=_int("MEMU_INSTANCE_INDEX", 0, 0),
         memuc_path=os.getenv("MEMUC_PATH", "").strip(),
         discord_package=os.getenv("DISCORD_PACKAGE", "com.discord").strip(),
+        google_play_package=os.getenv(
+            "GOOGLE_PLAY_PACKAGE", "com.android.vending"
+        ).strip(),
+        google_play_password=os.getenv("GOOGLE_PLAY_PASSWORD", ""),
         poll_interval_seconds=_int("POLL_INTERVAL_SECONDS", 8),
         lease_seconds=_int("LEASE_SECONDS", 90, 15),
         request_timeout_seconds=_int("REQUEST_TIMEOUT_SECONDS", 20),

@@ -13,6 +13,14 @@ import {
 } from "./ltc-address";
 import { normalizeRateInput } from "./payment/rate";
 import { prisma } from "./prisma";
+import {
+  extractEmailAddress,
+  isValidSmtpPort,
+  isValidSmtpUser,
+  normalizeSmtpFrom,
+  normalizeSmtpHost,
+  resolveSmtpFrom,
+} from "./smtp";
 import type {
   AdminSettingsDTO,
   AdminSettingsValues,
@@ -23,19 +31,18 @@ import type {
 } from "./types";
 
 /**
- * Server-side runtime settings for live LTC checkout and Discord gift
- * purchasing. Saved as one JSON row in AppSetting (`shop.runtime_settings_v1`)
- * and layered over the .env defaults, so the operator can configure the shop
- * from /admin/settings without editing files or restarting the server.
+ * Server-side runtime settings for checkout, fulfillment mode and buyer
+ * notifications. Saved as one JSON row in AppSetting
+ * (`shop.runtime_settings_v1`) and layered over the .env defaults, so the
+ * operator can configure the shop from /admin/settings without editing files
+ * or restarting the server.
  *
- * The Discord account token is stored AES-256-GCM encrypted and never returned
- * to the browser (only a "configured / source / last 4" marker).
+ * Gmail app passwords and SMTP passwords are stored AES-256-GCM encrypted and
+ * never returned to the browser (only "configured / source" markers).
  */
 
 export const RUNTIME_SETTINGS_KEY = "shop.runtime_settings_v1";
 export const DEFAULT_ESPLORA_URL = "https://litecoinspace.org/api";
-export const DEFAULT_DISCORD_API_BASE = "https://discord.com/api/v9";
-export const DISCORD_PURCHASE_TOKEN_KEY = "discord.purchase_token";
 
 export interface RuntimeSettings {
   paymentMode: PaymentMode;
@@ -46,18 +53,17 @@ export interface RuntimeSettings {
   ltcRateUrl: string;
   ltcEsploraUrl: string;
   fulfillmentAdapter: FulfillmentAdapterSetting;
-  /** Decrypted, server-only. Never include in API responses. */
-  discordAccountToken: string;
-  discordPaymentSourceId: string;
-  discordPaymentCurrency: string;
-  discordPaymentCountryCode: string;
-  discordPurchaseToken: string;
-  discordApiBaseUrl: string;
-  discordPurchaseTimeoutMs: number;
   notificationProvider: NotificationProviderSetting;
   gmailUser: string;
   /** Decrypted, server-only Google app password. Never include in API responses. */
   gmailAppPassword: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  /** Decrypted, server-only SMTP/mailbox password. Never include in API responses. */
+  smtpPassword: string;
+  smtpFrom: string;
 }
 
 const storedSettingsSchema = z
@@ -69,18 +75,24 @@ const storedSettingsSchema = z
     ltcRateMarginPercent: z.string().max(10).optional(),
     ltcRateUrl: z.string().max(500).optional(),
     ltcEsploraUrl: z.string().max(500).optional(),
-    fulfillmentAdapter: z.enum(["manual_queue", "discord_gift"]).optional(),
-    // Encrypted token. An empty string is an explicit "cleared" override.
-    discordAccountTokenEnc: z.string().max(4000).optional(),
-    discordPaymentSourceId: z.string().max(40).optional(),
-    discordPaymentCurrency: z.string().max(10).optional(),
-    discordPaymentCountryCode: z.string().max(10).optional(),
-    discordPurchaseToken: z.string().max(64).optional(),
-    discordApiBaseUrl: z.string().max(500).optional(),
+    // Legacy "discord_gift" values map to the MEmu worker queue.
+    fulfillmentAdapter: z
+      .enum(["manual_queue", "memu_worker", "discord_gift"])
+      .optional()
+      .transform((value) =>
+        value === "discord_gift" ? ("memu_worker" as const) : value,
+      ),
     notificationProvider: z.enum(["console", "gmail", "smtp"]).optional(),
     gmailUser: z.string().max(254).optional(),
     // Encrypted Google app password. Empty string = explicitly cleared.
     gmailAppPasswordEnc: z.string().max(4000).optional(),
+    smtpHost: z.string().max(253).optional(),
+    smtpPort: z.number().int().min(1).max(65_535).optional(),
+    smtpSecure: z.boolean().optional(),
+    smtpUser: z.string().max(254).optional(),
+    smtpFrom: z.string().max(320).optional(),
+    // Encrypted SMTP/mailbox password. Empty string = explicitly cleared.
+    smtpPasswordEnc: z.string().max(4000).optional(),
   })
   .partial();
 
@@ -95,17 +107,17 @@ export interface AdminSettingsUpdateInput {
   ltcRateUrl?: string;
   ltcEsploraUrl?: string;
   fulfillmentAdapter?: FulfillmentAdapterSetting;
-  discordAccountToken?: string;
-  clearDiscordAccountToken?: boolean;
-  discordPaymentSourceId?: string;
-  discordPaymentCurrency?: string;
-  discordPaymentCountryCode?: string;
-  discordPurchaseToken?: string;
-  discordApiBaseUrl?: string;
   notificationProvider?: NotificationProviderSetting;
   gmailUser?: string;
   gmailAppPassword?: string;
   clearGmailAppPassword?: boolean;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpSecure?: boolean;
+  smtpUser?: string;
+  smtpFrom?: string;
+  smtpPassword?: string;
+  clearSmtpPassword?: boolean;
 }
 
 export class SettingsValidationError extends Error {
@@ -143,19 +155,19 @@ function envDefaults(): RuntimeSettings {
       "",
     ),
     fulfillmentAdapter:
-      env.FULFILLMENT_ADAPTER === "discord_gift" ? "discord_gift" : "manual_queue",
-    discordAccountToken: env.DISCORD_ACCOUNT_TOKEN?.trim() ?? "",
-    discordPaymentSourceId: env.DISCORD_PAYMENT_SOURCE_ID?.trim() ?? "",
-    discordPaymentCurrency: (env.DISCORD_PAYMENT_CURRENCY?.trim() || "usd").toLowerCase(),
-    discordPaymentCountryCode: (env.DISCORD_PAYMENT_COUNTRY_CODE?.trim() || "").toUpperCase(),
-    discordPurchaseToken: env.DISCORD_PURCHASE_TOKEN?.trim() ?? "",
-    discordApiBaseUrl: (
-      env.DISCORD_API_BASE_URL?.trim() || DEFAULT_DISCORD_API_BASE
-    ).replace(/\/+$/, ""),
-    discordPurchaseTimeoutMs: env.DISCORD_PURCHASE_TIMEOUT_MS ?? 25_000,
+      env.FULFILLMENT_ADAPTER === "discord_gift" ||
+      env.FULFILLMENT_ADAPTER === "memu_worker"
+        ? "memu_worker"
+        : "manual_queue",
     notificationProvider: env.NOTIFICATION_PROVIDER,
     gmailUser: env.GMAIL_USER?.trim().toLowerCase() ?? "",
     gmailAppPassword: normalizeGmailAppPassword(env.GMAIL_APP_PASSWORD ?? ""),
+    smtpHost: env.SMTP_HOST?.trim().toLowerCase() ?? "",
+    smtpPort: env.SMTP_PORT ?? 587,
+    smtpSecure: env.SMTP_SECURE === "true",
+    smtpUser: env.SMTP_USER?.trim() ?? "",
+    smtpPassword: env.SMTP_PASSWORD?.trim() ?? "",
+    smtpFrom: env.SMTP_FROM?.trim() ?? "",
   };
 }
 
@@ -191,36 +203,21 @@ function mergeSettings(
           ? DEFAULT_ESPLORA_URL
           : stored.ltcEsploraUrl.replace(/\/+$/, ""),
     fulfillmentAdapter: stored.fulfillmentAdapter ?? env.fulfillmentAdapter,
-    discordAccountToken:
-      stored.discordAccountTokenEnc !== undefined
-        ? decryptStoredValue(stored.discordAccountTokenEnc, "Discord account token")
-        : env.discordAccountToken,
-    discordPaymentSourceId:
-      stored.discordPaymentSourceId ?? env.discordPaymentSourceId,
-    discordPaymentCurrency: (
-      stored.discordPaymentCurrency ??
-      env.discordPaymentCurrency ??
-      "usd"
-    ).toLowerCase(),
-    discordPaymentCountryCode: (
-      stored.discordPaymentCountryCode ??
-      env.discordPaymentCountryCode ??
-      ""
-    ).toUpperCase(),
-    discordPurchaseToken: stored.discordPurchaseToken ?? env.discordPurchaseToken,
-    discordApiBaseUrl:
-      stored.discordApiBaseUrl === undefined
-        ? env.discordApiBaseUrl
-        : stored.discordApiBaseUrl.trim() === ""
-          ? DEFAULT_DISCORD_API_BASE
-          : stored.discordApiBaseUrl.replace(/\/+$/, ""),
-    discordPurchaseTimeoutMs: env.discordPurchaseTimeoutMs,
     notificationProvider: stored.notificationProvider ?? env.notificationProvider,
     gmailUser: stored.gmailUser ?? env.gmailUser,
     gmailAppPassword:
       stored.gmailAppPasswordEnc !== undefined
         ? decryptStoredValue(stored.gmailAppPasswordEnc, "Gmail app password")
         : env.gmailAppPassword,
+    smtpHost: stored.smtpHost ?? env.smtpHost,
+    smtpPort: stored.smtpPort ?? env.smtpPort,
+    smtpSecure: stored.smtpSecure ?? env.smtpSecure,
+    smtpUser: stored.smtpUser ?? env.smtpUser,
+    smtpPassword:
+      stored.smtpPasswordEnc !== undefined
+        ? decryptStoredValue(stored.smtpPasswordEnc, "SMTP password")
+        : env.smtpPassword,
+    smtpFrom: stored.smtpFrom ?? env.smtpFrom,
   };
 }
 
@@ -253,13 +250,6 @@ function isHttpUrl(value: string): boolean {
     return false;
   }
 }
-
-const PRINTABLE_TOKEN_RE = /^\S{8,500}$/;
-const UUID_V4_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SOURCE_ID_RE = /^\d{1,25}$/;
-const CURRENCY_RE = /^[a-z]{3}$/;
-const COUNTRY_RE = /^[A-Z]{2}$/;
 
 function validationError(
   wallet: ReturnType<typeof validateLitecoinAddress>,
@@ -366,79 +356,6 @@ export async function updateRuntimeSettings(
     nextEffective.fulfillmentAdapter = input.fulfillmentAdapter;
   }
 
-  if (input.clearDiscordAccountToken === true) {
-    nextStored.discordAccountTokenEnc = "";
-    nextEffective.discordAccountToken = "";
-  } else if (input.discordAccountToken !== undefined) {
-    const token = input.discordAccountToken.trim();
-    if (token !== "") {
-      if (!PRINTABLE_TOKEN_RE.test(token)) {
-        details.discordAccountToken =
-          "That does not look like a Discord account token. Paste the full token with no spaces.";
-      } else {
-        nextStored.discordAccountTokenEnc = encryptSecret(token);
-        nextEffective.discordAccountToken = token;
-      }
-    }
-  }
-
-  if (input.discordPaymentSourceId !== undefined) {
-    const trimmed = input.discordPaymentSourceId.trim();
-    if (trimmed !== "" && !SOURCE_ID_RE.test(trimmed)) {
-      details.discordPaymentSourceId =
-        "Select a saved payment source or paste its numeric ID.";
-    } else {
-      nextStored.discordPaymentSourceId = trimmed;
-      nextEffective.discordPaymentSourceId = trimmed;
-    }
-  }
-
-  if (input.discordPaymentCurrency !== undefined) {
-    const trimmed = input.discordPaymentCurrency.trim().toLowerCase();
-    if (!CURRENCY_RE.test(trimmed)) {
-      details.discordPaymentCurrency =
-        "Enter a 3-letter currency code like usd.";
-    } else {
-      nextStored.discordPaymentCurrency = trimmed;
-      nextEffective.discordPaymentCurrency = trimmed;
-    }
-  }
-
-  if (input.discordPaymentCountryCode !== undefined) {
-    const trimmed = input.discordPaymentCountryCode.trim().toUpperCase();
-    if (trimmed !== "" && !COUNTRY_RE.test(trimmed)) {
-      details.discordPaymentCountryCode =
-        "Enter a 2-letter country code like US, or leave empty.";
-    } else {
-      nextStored.discordPaymentCountryCode = trimmed;
-      nextEffective.discordPaymentCountryCode = trimmed;
-    }
-  }
-
-  if (input.discordPurchaseToken !== undefined) {
-    const trimmed = input.discordPurchaseToken.trim();
-    if (trimmed !== "" && !UUID_V4_RE.test(trimmed)) {
-      details.discordPurchaseToken =
-        "Purchase token must be a UUIDv4, or leave empty to auto-generate one.";
-    } else {
-      nextStored.discordPurchaseToken = trimmed;
-      nextEffective.discordPurchaseToken = trimmed;
-    }
-  }
-
-  if (input.discordApiBaseUrl !== undefined) {
-    const trimmed = input.discordApiBaseUrl.trim();
-    if (trimmed !== "" && !isHttpUrl(trimmed)) {
-      details.discordApiBaseUrl =
-        "Enter an http(s) URL or leave empty for https://discord.com/api/v9.";
-    } else {
-      nextStored.discordApiBaseUrl =
-        trimmed === "" ? "" : trimmed.replace(/\/+$/, "");
-      nextEffective.discordApiBaseUrl =
-        trimmed === "" ? DEFAULT_DISCORD_API_BASE : trimmed.replace(/\/+$/, "");
-    }
-  }
-
   if (input.notificationProvider !== undefined) {
     nextStored.notificationProvider = input.notificationProvider;
     nextEffective.notificationProvider = input.notificationProvider;
@@ -478,6 +395,76 @@ export async function updateRuntimeSettings(
     }
   }
 
+  if (input.smtpHost !== undefined) {
+    const trimmed = input.smtpHost.trim();
+    if (trimmed === "") {
+      nextStored.smtpHost = "";
+      nextEffective.smtpHost = "";
+    } else {
+      const normalized = normalizeSmtpHost(trimmed);
+      if (!normalized) {
+        details.smtpHost = "Enter a valid SMTP hostname like smtp.hostinger.com.";
+      } else {
+        nextStored.smtpHost = normalized;
+        nextEffective.smtpHost = normalized;
+      }
+    }
+  }
+
+  if (input.smtpPort !== undefined) {
+    if (!isValidSmtpPort(input.smtpPort)) {
+      details.smtpPort = "SMTP port must be between 1 and 65535.";
+    } else {
+      nextStored.smtpPort = input.smtpPort;
+      nextEffective.smtpPort = input.smtpPort;
+    }
+  }
+
+  if (input.smtpSecure !== undefined) {
+    nextStored.smtpSecure = input.smtpSecure;
+    nextEffective.smtpSecure = input.smtpSecure;
+  }
+
+  if (input.smtpUser !== undefined) {
+    const trimmed = input.smtpUser.trim();
+    if (trimmed === "") {
+      nextStored.smtpUser = "";
+      nextEffective.smtpUser = "";
+    } else if (!isValidSmtpUser(trimmed)) {
+      details.smtpUser =
+        "Use the full Hostinger email address (no spaces) as the SMTP username.";
+    } else {
+      nextStored.smtpUser = trimmed;
+      nextEffective.smtpUser = trimmed;
+    }
+  }
+
+  if (input.smtpFrom !== undefined) {
+    const normalized = normalizeSmtpFrom(input.smtpFrom);
+    if (normalized === null) {
+      details.smtpFrom =
+        'Enter a valid From header like "Decor Vault" <no-reply@yourdomain.com>, or leave empty.';
+    } else {
+      nextStored.smtpFrom = normalized;
+      nextEffective.smtpFrom = normalized;
+    }
+  }
+
+  if (input.clearSmtpPassword === true) {
+    nextStored.smtpPasswordEnc = "";
+    nextEffective.smtpPassword = "";
+  } else if (input.smtpPassword !== undefined) {
+    const password = input.smtpPassword.trim();
+    if (password !== "") {
+      if (password.length > 512) {
+        details.smtpPassword = "SMTP password is too long.";
+      } else {
+        nextStored.smtpPasswordEnc = encryptSecret(password);
+        nextEffective.smtpPassword = password;
+      }
+    }
+  }
+
   if (Object.keys(details).length === 0) {
     const activeEnvProvider = getEnv().PAYMENT_PROVIDER;
     const requiresLtcWallet =
@@ -500,6 +487,33 @@ export async function updateRuntimeSettings(
       if (!isValidGmailAppPassword(nextEffective.gmailAppPassword)) {
         details.gmailAppPassword =
           "Gmail sending needs a 16-character Google app password. Generate one in your Google Account → Security → App passwords.";
+      }
+    }
+    if (nextEffective.notificationProvider === "smtp") {
+      if (!normalizeSmtpHost(nextEffective.smtpHost)) {
+        details.smtpHost =
+          "Hostinger SMTP needs the server host smtp.hostinger.com.";
+      }
+      if (!isValidSmtpPort(nextEffective.smtpPort)) {
+        details.smtpPort = "SMTP port must be between 1 and 65535.";
+      }
+      if (!isValidSmtpUser(nextEffective.smtpUser)) {
+        details.smtpUser =
+          "Enter the Hostinger mailbox email address used as the SMTP username.";
+      }
+      if (!nextEffective.smtpPassword) {
+        details.smtpPassword =
+          "Enter the Hostinger mailbox password (or 16-character app password).";
+      }
+      const from = normalizeSmtpFrom(nextEffective.smtpFrom);
+      if (from === null) {
+        details.smtpFrom =
+          'Enter a valid From header like "Decor Vault" <no-reply@yourdomain.com>, or leave empty.';
+      } else {
+        const resolvedFrom = resolveSmtpFrom(from, nextEffective.smtpUser);
+        if (!extractEmailAddress(resolvedFrom)) {
+          details.smtpFrom ||= "SMTP_FROM must contain a valid sender email address.";
+        }
       }
     }
   }
@@ -530,23 +544,15 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
     ltcRateUrl: settings.ltcRateUrl,
     ltcEsploraUrl: settings.ltcEsploraUrl,
     fulfillmentAdapter: settings.fulfillmentAdapter,
-    discordPaymentSourceId: settings.discordPaymentSourceId,
-    discordPaymentCurrency: settings.discordPaymentCurrency || "usd",
-    discordPaymentCountryCode: settings.discordPaymentCountryCode,
-    discordPurchaseToken: settings.discordPurchaseToken,
-    discordApiBaseUrl: settings.discordApiBaseUrl,
     notificationProvider: settings.notificationProvider,
     gmailUser: settings.gmailUser,
+    smtpHost: settings.smtpHost,
+    smtpPort: settings.smtpPort,
+    smtpSecure: settings.smtpSecure,
+    smtpUser: settings.smtpUser,
+    smtpFrom: settings.smtpFrom,
   });
 
-  const tokenSource: "saved" | "environment" | "none" =
-    stored.discordAccountTokenEnc !== undefined
-      ? settings.discordAccountToken
-        ? "saved"
-        : "none"
-      : env.discordAccountToken
-        ? "environment"
-        : "none";
   const gmailSecretSource: "saved" | "environment" | "none" =
     stored.gmailAppPasswordEnc !== undefined
       ? settings.gmailAppPassword
@@ -555,11 +561,14 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
       : env.gmailAppPassword
         ? "environment"
         : "none";
-  const discordReady = Boolean(
-    settings.discordAccountToken &&
-      SOURCE_ID_RE.test(settings.discordPaymentSourceId) &&
-      CURRENCY_RE.test(settings.discordPaymentCurrency),
-  );
+  const smtpSecretSource: "saved" | "environment" | "none" =
+    stored.smtpPasswordEnc !== undefined
+      ? settings.smtpPassword
+        ? "saved"
+        : "none"
+      : env.smtpPassword
+        ? "environment"
+        : "none";
 
   const issues: string[] = [];
   if (settings.paymentMode === "live") {
@@ -587,23 +596,26 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
       }
     }
   }
-  if (settings.fulfillmentAdapter === "discord_gift") {
-    if (!settings.discordAccountToken) {
-      issues.push("Discord gift automation: add the Discord account token.");
-    }
-    if (!SOURCE_ID_RE.test(settings.discordPaymentSourceId)) {
-      issues.push("Discord gift automation: select the saved card / payment source.");
-    }
-    if (!CURRENCY_RE.test(settings.discordPaymentCurrency)) {
-      issues.push("Discord gift automation: currency must be a 3-letter code (e.g. usd).");
-    }
-  }
   if (settings.notificationProvider === "gmail") {
     if (!normalizeGmailAddress(settings.gmailUser)) {
       issues.push("Gmail notifications: add the Gmail address that sends receipts.");
     }
     if (!isValidGmailAppPassword(settings.gmailAppPassword)) {
       issues.push("Gmail notifications: add a 16-character Google app password.");
+    }
+  }
+  if (settings.notificationProvider === "smtp") {
+    if (!normalizeSmtpHost(settings.smtpHost)) {
+      issues.push("Hostinger SMTP: set the server host to smtp.hostinger.com.");
+    }
+    if (!isValidSmtpPort(settings.smtpPort)) {
+      issues.push("Hostinger SMTP: set a valid port (465 SSL/TLS or 587 STARTTLS).");
+    }
+    if (!isValidSmtpUser(settings.smtpUser)) {
+      issues.push("Hostinger SMTP: add the full mailbox email address as the username.");
+    }
+    if (!settings.smtpPassword) {
+      issues.push("Hostinger SMTP: add the mailbox password (or app password).");
     }
   }
 
@@ -614,19 +626,15 @@ export async function getAdminSettings(): Promise<AdminSettingsDTO> {
     ltcWallet: walletCheck.valid
       ? { valid: true, kind: litecoinAddressKindLabel(walletCheck.kind), error: null }
       : { valid: false, kind: null, error: walletCheck.error },
-    discordToken: {
-      configured: Boolean(settings.discordAccountToken),
-      source: tokenSource,
-      preview: settings.discordAccountToken
-        ? `••••${settings.discordAccountToken.slice(-4)}`
-        : null,
-    },
     gmail: {
       configured: Boolean(settings.gmailAppPassword),
       source: gmailSecretSource,
     },
+    smtp: {
+      configured: Boolean(settings.smtpPassword),
+      source: smtpSecretSource,
+    },
     catalogSync,
-    discordReady,
     issues,
   };
 }

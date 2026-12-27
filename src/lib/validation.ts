@@ -157,18 +157,18 @@ export const adminSettingsUpdateSchema = z
     ltcRateMarginPercent: z.string().max(10).optional(),
     ltcRateUrl: z.string().max(500).optional(),
     ltcEsploraUrl: z.string().max(500).optional(),
-    fulfillmentAdapter: z.enum(["manual_queue", "discord_gift"]).optional(),
-    discordAccountToken: z.string().max(500).optional(),
-    clearDiscordAccountToken: z.boolean().optional(),
-    discordPaymentSourceId: z.string().max(40).optional(),
-    discordPaymentCurrency: z.string().max(10).optional(),
-    discordPaymentCountryCode: z.string().max(10).optional(),
-    discordPurchaseToken: z.string().max(64).optional(),
-    discordApiBaseUrl: z.string().max(500).optional(),
+    fulfillmentAdapter: z.enum(["manual_queue", "memu_worker"]).optional(),
     notificationProvider: z.enum(["console", "gmail", "smtp"]).optional(),
     gmailUser: z.string().max(254).optional(),
     gmailAppPassword: z.string().max(64).optional(),
     clearGmailAppPassword: z.boolean().optional(),
+    smtpHost: z.string().max(253).optional(),
+    smtpPort: z.number().int().min(1).max(65_535).optional(),
+    smtpSecure: z.boolean().optional(),
+    smtpUser: z.string().max(254).optional(),
+    smtpFrom: z.string().max(320).optional(),
+    smtpPassword: z.string().max(512).optional(),
+    clearSmtpPassword: z.boolean().optional(),
   })
   .strict();
 
@@ -184,17 +184,21 @@ export const walletTestSchema = z
   })
   .strict();
 
-export const discordTestSchema = z
-  .object({
-    discordAccountToken: z.string().max(500).optional(),
-    discordApiBaseUrl: z.string().max(500).optional(),
-  })
-  .strict();
-
 export const gmailTestSchema = z
   .object({
     gmailUser: z.string().max(254).optional(),
     gmailAppPassword: z.string().max(64).optional(),
+  })
+  .strict();
+
+export const smtpTestSchema = z
+  .object({
+    smtpHost: z.string().max(253).optional(),
+    smtpPort: z.number().int().min(1).max(65_535).optional(),
+    smtpSecure: z.boolean().optional(),
+    smtpUser: z.string().max(254).optional(),
+    smtpFrom: z.string().max(320).optional(),
+    smtpPassword: z.string().max(512).optional(),
   })
   .strict();
 

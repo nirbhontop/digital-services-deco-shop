@@ -97,7 +97,7 @@ const envSchema = z.object({
     .min(16, "LTC_WEBHOOK_SECRET must be at least 16 characters"),
 
   FULFILLMENT_ADAPTER: z
-    .enum(["manual_queue", "discord_gift"])
+    .enum(["manual_queue", "memu_worker", "discord_gift"])
     .default("manual_queue"),
 
   // Run the expiry + paid recovery + live LTC watcher loop inside the Next.js
@@ -106,20 +106,6 @@ const envSchema = z.object({
     emptyToUndefined,
     z.enum(["true", "false"]).default("true"),
   ),
-
-  // Discord gift-purchase automation (used when FULFILLMENT_ADAPTER=discord_gift).
-  // Server-side only: the account token is a user account token for the
-  // dedicated purchasing account; never expose it to the browser.
-  DISCORD_ACCOUNT_TOKEN: optionalString,
-  DISCORD_PAYMENT_SOURCE_ID: optionalString,
-  DISCORD_PAYMENT_CURRENCY: optionalString,
-  DISCORD_PAYMENT_COUNTRY_CODE: optionalString,
-  DISCORD_PURCHASE_TOKEN: optionalString,
-  DISCORD_API_BASE_URL: z.preprocess(
-    emptyToUndefined,
-    z.string().url().optional(),
-  ),
-  DISCORD_PURCHASE_TIMEOUT_MS: optionalInt(1000, 120_000),
 
   NOTIFICATION_PROVIDER: z.enum(["console", "gmail", "smtp"]).default("console"),
   // Gmail SMTP (address + 16-character Google app password). Also editable in

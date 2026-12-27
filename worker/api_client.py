@@ -88,7 +88,7 @@ class WorkerApiClient:
             "currentOrderId": current_order_id,
             "claim": claim,
             "adbConnected": adb_connected,
-            "version": "1.0.0",
+            "version": "1.2.0",
         }
         if memu_addr:
             payload["memuAddr"] = memu_addr

@@ -106,7 +106,6 @@ model Order {
   deliveredAt           DateTime?
   logs                  FulfillmentLog[]
   paymentTransactions   PaymentTransaction[]
-  purchaseAttempts      PurchaseAttempt[]
   lease                 OrderLease?
 
   @@index([status])
@@ -152,43 +151,13 @@ model PaymentTransaction {
   @@index([txid])
 }
 
-// ── Automated Discord gift fulfillment ─────────────────────────────────────
+// ── Runtime settings / MEmu worker fleet ───────────────────────────────────
 
-// Small server-side key/value store (e.g. the persisted Discord payment-client
-// purchase token, which expires after 60 days).
+// Small server-side key/value store (runtime settings, catalog sync state).
 model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
-}
-
-// One outbound attempt to buy the collectible as a gift through Discord's
-// store API. `loadId` is the idempotency key Discord uses for purchase
-// deduplication; `purchaseToken` is the persistent payment-client UUIDv4.
-model PurchaseAttempt {
-  id            String   @id @default(cuid())
-  orderId       String
-  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  adapter       String
-  loadId        String   @unique
-  purchaseToken String
-  skuId         String
-  // pending | succeeded | failed | unknown
-  //   unknown: the request may have reached Discord (timeout / dropped socket)
-  //   and must be checked by the operator before another attempt.
-  status        String   @default("pending")
-  giftCode      String?
-  giftUrl       String?
-  httpStatus    Int?
-  errorCode     Int?
-  errorMessage  String?
-  paymentId     String?
-  redirectUrl   String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([orderId])
-  @@index([status])
 }
 
 // --- RDP / MEmu worker fleet ---

@@ -1,15 +1,29 @@
 import nodemailer from "nodemailer";
 import { BRAND } from "../brand";
-import type { AppEnv } from "../env";
+import {
+  extractEmailAddress,
+  HOSTINGER_SMTP_HOST,
+  isValidSmtpPort,
+  resolveSmtpFrom,
+} from "../smtp";
 import type {
   NotificationProvider,
   OrderNotificationContext,
 } from "./provider";
 
-function fromHeader(env: AppEnv): string {
-  const from = env.SMTP_FROM?.trim();
-  if (!from) throw new Error("SMTP_FROM is required when NOTIFICATION_PROVIDER=smtp.");
-  return from;
+export interface SmtpProviderConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user?: string;
+  password?: string;
+  /** From header; empty falls back to `"Decor Vault" <user>`. */
+  from?: string;
+}
+
+export interface SmtpProviderOptions {
+  /** Test seam: supply a preconfigured nodemailer transport. */
+  transport?: nodemailer.Transporter;
 }
 
 function orderAsset(order: OrderNotificationContext): string {
@@ -35,26 +49,77 @@ function assetLabel(asset: string): string {
   }
 }
 
-/** Sends buyer receipts over SMTP using nodemailer. */
+/**
+ * Builds a nodemailer SMTP transport for Hostinger or any custom server.
+ * Hostinger uses smtp.hostinger.com with implicit TLS on 465 or STARTTLS on
+ * 587; when SSL/TLS is off on 587 (or for Hostinger) STARTTLS is required.
+ */
+export function createSmtpTransport(
+  config: SmtpProviderConfig,
+): nodemailer.Transporter {
+  if (!config.host?.trim()) {
+    throw new Error("SMTP host is required when NOTIFICATION_PROVIDER=smtp.");
+  }
+  if (!isValidSmtpPort(config.port)) {
+    throw new Error("SMTP port must be between 1 and 65535.");
+  }
+  const host = config.host.trim();
+  const user = config.user?.trim() ?? "";
+  const password = config.password ?? "";
+  const auth = user && password ? { user, pass: password } : undefined;
+  const implicitTls = config.secure === true;
+  const requireStartTls =
+    !implicitTls &&
+    (config.port === 587 || host.toLowerCase() === HOSTINGER_SMTP_HOST);
+  return nodemailer.createTransport({
+    host,
+    port: config.port,
+    secure: implicitTls,
+    auth,
+    requireTLS: requireStartTls,
+    connectionTimeout: 10_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 20_000,
+    tls: { minVersion: "TLSv1.2" },
+  });
+}
+
+/** Sends buyer receipts over SMTP (Hostinger or custom) using nodemailer. */
 export class SmtpNotificationProvider implements NotificationProvider {
   readonly name = "smtp";
   private readonly transporter: nodemailer.Transporter;
   private readonly from: string;
 
-  constructor(private readonly env: AppEnv) {
-    if (!env.SMTP_HOST) {
-      throw new Error("SMTP_HOST is required when NOTIFICATION_PROVIDER=smtp.");
+  constructor(
+    private readonly config: SmtpProviderConfig,
+    options: SmtpProviderOptions = {},
+  ) {
+    const from = resolveSmtpFrom(config.from ?? "", config.user ?? "");
+    if (extractEmailAddress(from) === null) {
+      throw new Error(
+        "SMTP_FROM or SMTP_USER must provide a valid sender email address when NOTIFICATION_PROVIDER=smtp.",
+      );
     }
-    this.from = fromHeader(env);
-    const auth =
-      env.SMTP_USER && env.SMTP_PASSWORD
-        ? { user: env.SMTP_USER, pass: env.SMTP_PASSWORD }
-        : undefined;
-    this.transporter = nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: env.SMTP_PORT ?? 587,
-      secure: env.SMTP_SECURE === "true",
-      auth,
+    this.from = from;
+    this.transporter = options.transport ?? createSmtpTransport(config);
+  }
+
+  /** Verifies SMTP credentials/connection without sending mail. */
+  async verify(): Promise<void> {
+    await this.transporter.verify();
+  }
+
+  /** Sends a plain test email (used by the admin settings test button). */
+  async sendTest(to: string): Promise<void> {
+    await this.transporter.sendMail({
+      from: this.from,
+      to,
+      subject: `SMTP test — ${BRAND.name}`,
+      text: [
+        `This is a test email from your ${BRAND.name}.`,
+        "",
+        "If you are reading this, buyers will receive order, payment and delivery receipts through this SMTP server.",
+      ].join("\n"),
     });
   }
 

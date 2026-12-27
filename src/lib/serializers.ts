@@ -1,4 +1,4 @@
-import type { Order, PurchaseAttempt, ShopItem } from "@prisma/client";
+import type { Order, ShopItem } from "@prisma/client";
 import { CATEGORY_LABELS, CATEGORY_META, isShopCategory } from "./constants";
 import { maskEmail, safeDecryptDeliveryPayload } from "./crypto";
 import { decimalToLtc } from "./ltc";
@@ -8,7 +8,6 @@ import type {
   AdminOrderSummary,
   OrderItemDTO,
   PublicOrderDTO,
-  PurchaseAttemptDTO,
 } from "./types";
 
 type OrderWithItem = Order & { item: ShopItem };
@@ -20,7 +19,6 @@ type OrderWithItemAndLogs = OrderWithItem & {
     note: string | null;
     createdAt: Date;
   }>;
-  purchaseAttempts?: PurchaseAttempt[];
 };
 
 function orderPaymentMode(order: Pick<Order, "paymentMode">): "sandbox" | "live" {
@@ -39,25 +37,6 @@ export function serializeOrderItem(item: ShopItem): OrderItemDTO {
     categoryLabel: CATEGORY_LABELS[category] ?? CATEGORY_META[category].label,
     collection: item.collection,
     assetUrl: item.assetUrl,
-  };
-}
-
-function serializePurchaseAttempt(attempt: PurchaseAttempt): PurchaseAttemptDTO {
-  return {
-    id: attempt.id,
-    adapter: attempt.adapter,
-    status: attempt.status,
-    skuId: attempt.skuId,
-    loadId: attempt.loadId,
-    giftCode: attempt.giftCode,
-    giftUrl: attempt.giftUrl,
-    httpStatus: attempt.httpStatus,
-    errorCode: attempt.errorCode,
-    errorMessage: attempt.errorMessage,
-    paymentId: attempt.paymentId,
-    redirectUrl: attempt.redirectUrl,
-    createdAt: attempt.createdAt.toISOString(),
-    updatedAt: attempt.updatedAt.toISOString(),
   };
 }
 
@@ -133,8 +112,5 @@ export function toAdminOrderDetail(
       note: log.note,
       createdAt: log.createdAt.toISOString(),
     })),
-    purchaseAttempts: (order.purchaseAttempts ?? []).map(
-      serializePurchaseAttempt,
-    ),
   };
 }

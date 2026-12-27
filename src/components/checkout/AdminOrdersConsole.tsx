@@ -69,7 +69,7 @@ function FieldRow({
   );
 }
 
-function PurchaseAttemptsPanel({
+function WorkerFulfillmentPanel({
   detail,
   adapter,
   onUpdated,
@@ -82,178 +82,75 @@ function PurchaseAttemptsPanel({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [retryNote, setRetryNote] = useState<string | null>(null);
-  const [ackUnknown, setAckUnknown] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     setBusy(false);
     setError(null);
-    setRetryNote(null);
-    setAckUnknown(false);
+    setNote(null);
   }, [detail.id]);
 
-  const attempts = detail.purchaseAttempts ?? [];
-  const latest = attempts[0];
-  const automated = adapter === "discord_gift";
+  const automated = adapter === "memu_worker";
   const canRetry = automated && detail.status === "pending_fulfillment";
-  const needsAck =
-    latest?.status === "unknown" ||
-    (latest?.status === "pending" &&
-      Date.now() - new Date(latest.createdAt).getTime() > 2 * 60 * 1000);
 
   async function handleRetry() {
     if (busy || !canRetry) return;
-    if (needsAck && !ackUnknown) {
-      setError(
-        "Confirm you checked the purchasing Discord account before retrying an unknown attempt.",
-      );
-      return;
-    }
     setBusy(true);
     setError(null);
-    setRetryNote(null);
+    setNote(null);
     try {
       const response = await fetch(`/api/admin/orders/${detail.id}/retry`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ allowUnknownOutcome: needsAck && ackUnknown }),
+        body: JSON.stringify({}),
       });
       if (response.status === 401) {
         onUnauthorized();
         return;
       }
       if (!response.ok) {
-        setError(await readError(response, "Could not retry the Discord purchase."));
+        setError(await readError(response, "Could not requeue the order."));
         return;
       }
       const result = (await response.json()) as {
         order: AdminOrderDetail;
         outcome?: { status: string | null };
       };
-      setRetryNote(
+      setNote(
         result.order.status === "delivered"
-          ? "Discord purchase succeeded — the gift link is delivered to the buyer."
-          : "Discord purchase did not complete. Check the latest attempt below.",
+          ? "The order is delivered."
+          : "Order requeued for the MEmu worker. It will be claimed on the next heartbeat (cooldown cleared).",
       );
       onUpdated(result.order);
     } catch {
-      setError("Network error while retrying the Discord purchase.");
+      setError("Network error while requeuing the order.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (!automated && attempts.length === 0) return null;
+  if (!automated) return null;
 
   return (
     <div className="mt-5 border-t border-white/[0.07] pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-          Discord gift purchase
+          MEmu worker fulfillment (Google Play)
         </h3>
         <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10.5px] text-subtle">
-          {automated ? "auto-purchase on" : "auto-purchase off"}
+          auto-fulfillment on
         </span>
       </div>
 
-      {attempts.length === 0 ? (
-        <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-          {automated
-            ? "No automated purchase attempt yet. It runs automatically when payment reaches the required confirmations."
-            : "Configured adapter is the manual queue. Retry becomes available when FULFILLMENT_ADAPTER=discord_gift."}
-        </p>
-      ) : (
-        <ol className="mt-3 flex flex-col gap-2">
-          {attempts.map((attempt) => {
-            const statusClass =
-              attempt.status === "succeeded"
-                ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
-                : attempt.status === "pending"
-                  ? "border-blurple/45 bg-blurple/10 text-[#c9cdfb]"
-                  : attempt.status === "unknown"
-                    ? "border-discord-yellow/40 bg-discord-yellow/10 text-discord-yellow"
-                    : "border-discord-red/40 bg-discord-red/10 text-[#fda4a6]";
-            return (
-              <li
-                key={attempt.id}
-                className="rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-3"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={clsx(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em]",
-                      statusClass,
-                    )}
-                  >
-                    {attempt.status}
-                  </span>
-                  <span className="font-mono text-[10.5px] text-subtle">
-                    {formatDateTimeUtc(attempt.createdAt)}
-                  </span>
-                </div>
-                <div className="mt-2 flex flex-col gap-1 font-mono text-[11px] leading-relaxed text-muted">
-                  <p className="break-all">SKU {attempt.skuId}</p>
-                  <p className="break-all">load {attempt.loadId}</p>
-                  {attempt.httpStatus !== null ? (
-                    <p>HTTP {attempt.httpStatus}</p>
-                  ) : null}
-                  {attempt.errorCode !== null ? (
-                    <p>Discord error {attempt.errorCode}</p>
-                  ) : null}
-                  {attempt.paymentId ? (
-                    <p className="break-all">payment {attempt.paymentId}</p>
-                  ) : null}
-                </div>
-                {attempt.errorMessage ? (
-                  <p className="mt-2 break-words rounded-lg border border-white/[0.06] bg-black/20 px-3 py-2 text-[12px] leading-relaxed text-[#dbdee1]">
-                    {attempt.errorMessage}
-                  </p>
-                ) : null}
-                {attempt.giftUrl ? (
-                  <p className="mt-2">
-                    <a
-                      href={attempt.giftUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="break-all font-mono text-[11.5px] text-[#57F287] underline decoration-discord-green/40 underline-offset-2 hover:text-white"
-                    >
-                      {attempt.giftUrl}
-                    </a>
-                  </p>
-                ) : null}
-                {attempt.redirectUrl ? (
-                  <a
-                    href={attempt.redirectUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={clsx(
-                      SECONDARY_BUTTON,
-                      "mt-2.5 h-8 px-3 text-[12px]",
-                    )}
-                  >
-                    Open payment verification
-                  </a>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      )}
+      <p className="mt-2 text-[12px] leading-relaxed text-muted">
+        Paid orders are queued for the MEmu Android worker. The worker buys the
+        collectible as a Discord gift using the Google Play payment method on
+        the emulator, extracts the gift link and delivers it here. Hold reasons
+        and screenshots are recorded in the fulfillment log below.
+      </p>
 
       {canRetry ? (
         <div className="mt-3">
-          {needsAck ? (
-            <label className="mb-2 flex items-start gap-2 text-[12px] leading-relaxed text-[#f0d391]">
-              <input
-                type="checkbox"
-                checked={ackUnknown}
-                onChange={(event) => setAckUnknown(event.target.checked)}
-                className="mt-0.5 h-3.5 w-3.5 accent-[#5865F2]"
-              />
-              I checked the purchasing Discord account (purchase history /
-              gifts / entitlements) and want to attempt the purchase again.
-            </label>
-          ) : null}
           {error ? (
             <p
               role="alert"
@@ -262,9 +159,9 @@ function PurchaseAttemptsPanel({
               {error}
             </p>
           ) : null}
-          {retryNote ? (
+          {note ? (
             <p className="mb-2 rounded-lg border border-blurple/35 bg-blurple/10 px-3 py-2 text-[12px] leading-relaxed text-[#c9cdfb]">
-              {retryNote}
+              {note}
             </p>
           ) : null}
           <button
@@ -273,18 +170,17 @@ function PurchaseAttemptsPanel({
             onClick={() => void handleRetry()}
             className={clsx(PRIMARY_BUTTON, "h-9 w-full px-4 text-[12.5px]")}
           >
-            {busy ? "Purchasing on Discord…" : "Retry Discord purchase"}
+            {busy ? "Requeuing…" : "Requeue for MEmu worker"}
           </button>
           <p className="mt-2 text-[11.5px] leading-relaxed text-subtle">
-            Buys the exact SKU again with the configured Discord account and
-            payment source. On success the gift link is delivered instantly and
-            the buyer is notified.
+            Clears the worker&rsquo;s local hold cooldown for this order so the
+            next heartbeat can claim it again.
           </p>
         </div>
       ) : null}
-      {retryNote && !canRetry ? (
+      {note && !canRetry ? (
         <p className="mt-2 rounded-lg border border-blurple/35 bg-blurple/10 px-3 py-2 text-[12px] leading-relaxed text-[#c9cdfb]">
-          {retryNote}
+          {note}
         </p>
       ) : null}
       {error && !canRetry ? (
@@ -726,7 +622,7 @@ function OrderDetailPanel({
           </div>
         </div>
 
-        <PurchaseAttemptsPanel
+        <WorkerFulfillmentPanel
           detail={detail}
           adapter={adapter}
           onUpdated={onUpdated}
@@ -1002,9 +898,9 @@ export function AdminOrdersConsole({ username }: { username: string }) {
             Orders &amp; fulfillment
           </h1>
           <p className="mt-2 max-w-[560px] text-[13px] leading-relaxed text-muted">
-            Confirmed LTC orders enter{" "}
-            {adapter === "discord_gift"
-              ? "automatic Discord gift fulfillment — the exact SKU is bought with the configured account and its gift link is delivered."
+            Confirmed orders enter{" "}
+            {adapter === "memu_worker"
+              ? "automatic MEmu worker fulfillment — the gift is bought via Google Play and its Discord gift link is delivered."
               : "the manual fulfillment queue. Paste a delivery link or code and release it to the buyer."}
           </p>
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-medium text-muted">
@@ -1012,7 +908,7 @@ export function AdminOrdersConsole({ username }: { username: string }) {
               aria-hidden="true"
               className={clsx(
                 "h-1.5 w-1.5 rounded-full",
-                adapter === "discord_gift" ? "bg-discord-green" : "bg-subtle",
+                adapter === "memu_worker" ? "bg-discord-green" : "bg-subtle",
               )}
             />
             Fulfillment adapter:{" "}

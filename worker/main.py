@@ -31,7 +31,7 @@ from flow import DiscordGiftFlow, HoldError
 from hostload import HostLoad, HostMonitor
 from memu import adb_connect, adb_is_online, find_memuc, memu_vm_state
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 class JsonLogger:
@@ -270,7 +270,11 @@ def process_lease(
         return
 
     try:
-        result = api.deliver(order_id, link, note=f"Delivered by uiautomator2 worker {settings.worker_id}")
+        result = api.deliver(
+            order_id,
+            link,
+            note=f"Delivered by MEmu Google Play worker {settings.worker_id}",
+        )
         order = result.get("order", {})
         logger.event(
             "info",
@@ -397,6 +401,8 @@ def main() -> int:
         maxConcurrentMemu=settings.max_concurrent_memu,
         maxCpuPercent=settings.max_cpu_percent,
         minFreeRamMb=settings.min_free_ram_mb,
+        googlePlayPackage=settings.google_play_package,
+        googlePlayPasswordConfigured=bool(settings.google_play_password),
         dryRun=settings.dry_run,
     )
     _prune_old_screenshots(settings, logger)
@@ -496,19 +502,22 @@ def main() -> int:
                 if lease:
                     order_id = lease["orderId"]
                     if _in_cooldown(settings, order_id):
-                        logger.event("info", "lease_skipped_cooldown", orderId=order_id)
-                    else:
-                        process_lease(
-                            settings, api, logger, lease, memuc_path, monitor, probe_cache
+                        # The server only returns leases for locally cooled-down
+                        # orders when an operator requeued the order from
+                        # /admin/orders after fixing MEmu/selectors.
+                        logger.event("info", "retry_override", orderId=order_id)
+                        _release_local(settings, order_id)
+                    process_lease(
+                        settings, api, logger, lease, memuc_path, monitor, probe_cache
+                    )
+                    if settings.dry_run:
+                        logger.event(
+                            "info",
+                            "dry_run_complete",
+                            orderId=order_id,
+                            message="Dry run held the order before the final payment tap; exiting.",
                         )
-                        if settings.dry_run:
-                            logger.event(
-                                "info",
-                                "dry_run_complete",
-                                orderId=order_id,
-                                message="Dry run held the order before the final Buy tap; exiting.",
-                            )
-                            stop_event.set()
+                        stop_event.set()
         except ApiError as exc:
             logger.event("error", "api_error", status=exc.status, error=str(exc))
         except Exception as exc:  # noqa: BLE001

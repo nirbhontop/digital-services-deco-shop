@@ -191,24 +191,6 @@ export interface FulfillmentLogDTO {
   createdAt: string;
 }
 
-/** One outbound automated Discord gift-purchase attempt (operator view). */
-export interface PurchaseAttemptDTO {
-  id: string;
-  adapter: string;
-  status: string; // pending | succeeded | failed | unknown
-  skuId: string;
-  loadId: string;
-  giftCode: string | null;
-  giftUrl: string | null;
-  httpStatus: number | null;
-  errorCode: number | null;
-  errorMessage: string | null;
-  paymentId: string | null;
-  redirectUrl: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AdminOrderSummary {
   id: string;
   orderNumber: string;
@@ -238,8 +220,6 @@ export interface AdminOrderDetail extends AdminOrderSummary {
   deliveryPayload: string | null;
   updatedAt: string;
   logs: FulfillmentLogDTO[];
-  /** Newest first. Empty unless the order was attempted through an adapter. */
-  purchaseAttempts: PurchaseAttemptDTO[];
 }
 
 export type StatusCounts = Record<OrderStatusValue, number> & {
@@ -250,7 +230,7 @@ export type StatusCounts = Record<OrderStatusValue, number> & {
 
 export type PaymentMode = "sandbox" | "live";
 export type LtcRateMode = "auto" | "fixed";
-export type FulfillmentAdapterSetting = "manual_queue" | "discord_gift";
+export type FulfillmentAdapterSetting = "manual_queue" | "memu_worker";
 export type NotificationProviderSetting = "console" | "gmail" | "smtp";
 
 export interface AdminSettingsValues {
@@ -262,13 +242,13 @@ export interface AdminSettingsValues {
   ltcRateUrl: string;
   ltcEsploraUrl: string;
   fulfillmentAdapter: FulfillmentAdapterSetting;
-  discordPaymentSourceId: string;
-  discordPaymentCurrency: string;
-  discordPaymentCountryCode: string;
-  discordPurchaseToken: string;
-  discordApiBaseUrl: string;
   notificationProvider: NotificationProviderSetting;
   gmailUser: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpFrom: string;
 }
 
 export interface AdminSettingsDTO {
@@ -278,17 +258,15 @@ export interface AdminSettingsDTO {
     kind: string | null;
     error: string | null;
   };
-  discordToken: {
-    configured: boolean;
-    source: "saved" | "environment" | "none";
-    preview: string | null;
-  };
   gmail: {
     configured: boolean;
     source: "saved" | "environment" | "none";
   };
+  smtp: {
+    configured: boolean;
+    source: "saved" | "environment" | "none";
+  };
   catalogSync: CatalogSyncStatusDTO;
-  discordReady: boolean;
   issues: string[];
 }
 
@@ -298,28 +276,10 @@ export interface GmailTestDTO {
   message: string;
 }
 
-export interface DiscordPaymentSourceDTO {
-  id: string;
-  type: number | null;
-  brand: string | null;
-  last4: string | null;
-  expMonth: number | null;
-  expYear: number | null;
-  isDefault: boolean;
-  invalid: boolean;
-  label: string;
-}
-
-export interface DiscordAccountInfoDTO {
-  id: string;
-  username: string;
-  globalName: string | null;
-}
-
-export interface DiscordAccountTestDTO {
-  account: DiscordAccountInfoDTO;
-  paymentSources: DiscordPaymentSourceDTO[];
-  sourcesError: string | null;
+export interface SmtpTestDTO {
+  ok: boolean;
+  to: string;
+  message: string;
 }
 
 export interface WalletTestDTO {

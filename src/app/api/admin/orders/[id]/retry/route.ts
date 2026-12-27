@@ -13,8 +13,7 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// The Discord purchase call can take several seconds on retry.
-export const maxDuration = 60;
+export const maxDuration = 30;
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -31,10 +30,10 @@ function orderLookup(rawId: string): Prisma.OrderWhereInput {
 /**
  * POST /api/admin/orders/[id]/retry
  *
- * Operator-triggered retry of automated fulfillment for a paid order that is
- * sitting in `pending_fulfillment` (for example after completing Discord's
- * email authorization or 3DS confirmation). Body: { allowUnknownOutcome? }.
- * The payment is never re-credited here.
+ * Operator-triggered requeue of an order sitting in `pending_fulfillment`.
+ * For the MEmu worker adapter this records a retry log (which clears the
+ * worker's local hold cooldown for this order) and leaves it ready for the
+ * next worker heartbeat. The payment is never re-credited here.
  */
 export async function POST(
   request: NextRequest,
@@ -60,11 +59,11 @@ export async function POST(
       "Fulfillment adapter configuration is invalid.",
     );
   }
-  if (adapterName !== "discord_gift") {
+  if (adapterName !== "memu_worker") {
     return jsonError(
       409,
       "AUTOMATED_FULFILLMENT_DISABLED",
-      'Automated Discord purchase is disabled. Set FULFILLMENT_ADAPTER="discord_gift" and configure the Discord account/payment source.',
+      'Automated MEmu fulfillment is disabled. Set FULFILLMENT_ADAPTER="memu_worker" (or choose the MEmu worker in Admin → Settings).',
     );
   }
 
@@ -87,7 +86,7 @@ export async function POST(
       return jsonError(
         409,
         "ORDER_NOT_AWAITING_FULFILLMENT",
-        `Only orders awaiting fulfillment can retry the purchase (current status: ${order.status}).`,
+        `Only orders awaiting fulfillment can be requeued (current status: ${order.status}).`,
       );
     }
 
@@ -99,7 +98,6 @@ export async function POST(
       include: {
         item: true,
         logs: { orderBy: { createdAt: "asc" } },
-        purchaseAttempts: { orderBy: { createdAt: "desc" } },
       },
     });
     return jsonOk({ order: toAdminOrderDetail(updated), outcome });
@@ -108,7 +106,7 @@ export async function POST(
     return jsonError(
       500,
       "INTERNAL_ERROR",
-      "Could not retry the automated purchase.",
+      "Could not requeue the order for the MEmu worker.",
     );
   }
 }

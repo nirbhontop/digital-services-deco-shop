@@ -6,11 +6,12 @@ import clsx from "clsx";
 import type {
   AdminSettingsDTO,
   AdminSettingsValues,
-  DiscordAccountTestDTO,
   GmailTestDTO,
+  SmtpTestDTO,
   SyncResult,
   WalletTestDTO,
 } from "@/lib/types";
+import { HOSTINGER_SMTP_PRESETS } from "@/lib/smtp";
 import { CheckIcon } from "../icons";
 import { RefreshIcon } from "./CheckoutUi";
 
@@ -75,26 +76,26 @@ export function AdminSettingsConsole({
   );
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [tokenInput, setTokenInput] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
-  const [clearingToken, setClearingToken] = useState(false);
 
   const [walletTesting, setWalletTesting] = useState(false);
   const [walletTest, setWalletTest] = useState<WalletTestDTO | null>(null);
   const [walletTestError, setWalletTestError] = useState<string | null>(null);
-
-  const [discordTesting, setDiscordTesting] = useState(false);
-  const [discordTest, setDiscordTest] = useState<DiscordAccountTestDTO | null>(null);
-  const [discordTestError, setDiscordTestError] = useState<string | null>(null);
 
   const [gmailPasswordInput, setGmailPasswordInput] = useState("");
   const [clearingGmail, setClearingGmail] = useState(false);
   const [gmailTesting, setGmailTesting] = useState(false);
   const [gmailTest, setGmailTest] = useState<GmailTestDTO | null>(null);
   const [gmailTestError, setGmailTestError] = useState<string | null>(null);
+
+  const [smtpPasswordInput, setSmtpPasswordInput] = useState("");
+  const [clearingSmtp, setClearingSmtp] = useState(false);
+  const [smtpTesting, setSmtpTesting] = useState(false);
+  const [smtpTest, setSmtpTest] = useState<SmtpTestDTO | null>(null);
+  const [smtpTestError, setSmtpTestError] = useState<string | null>(null);
 
   const [catalogSyncing, setCatalogSyncing] = useState(false);
   const [catalogSyncMessage, setCatalogSyncMessage] = useState<string | null>(null);
@@ -179,21 +180,21 @@ export function AdminSettingsConsole({
   const meta = dto;
   const isLive = f.paymentMode === "live";
   const isAutoRate = f.ltcRateMode === "auto";
-  const autoDiscord = f.fulfillmentAdapter === "discord_gift";
-  const tokenStatusLabel =
-    meta.discordToken.source === "saved"
-      ? `Saved token ${meta.discordToken.preview ?? ""}`.trim()
-      : meta.discordToken.source === "environment"
-        ? "Using .env token"
-        : "Not set";
+  const autoWorker = f.fulfillmentAdapter === "memu_worker";
   const gmailMode = f.notificationProvider === "gmail";
-  const smtpEnvMode = f.notificationProvider === "smtp";
+  const smtpMode = f.notificationProvider === "smtp";
   const gmailStatusLabel =
     meta.gmail.source === "saved"
       ? "App password saved"
       : meta.gmail.source === "environment"
         ? "Using .env app password"
         : "No app password yet";
+  const smtpStatusLabel =
+    meta.smtp.source === "saved"
+      ? "Hostinger password saved"
+      : meta.smtp.source === "environment"
+        ? "Using .env SMTP password"
+        : "No SMTP password yet";
 
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -212,18 +213,18 @@ export function AdminSettingsConsole({
       ltcRateUrl: f.ltcRateUrl,
       ltcEsploraUrl: f.ltcEsploraUrl,
       fulfillmentAdapter: f.fulfillmentAdapter,
-      discordPaymentSourceId: f.discordPaymentSourceId,
-      discordPaymentCurrency: f.discordPaymentCurrency,
-      discordPaymentCountryCode: f.discordPaymentCountryCode,
-      discordPurchaseToken: f.discordPurchaseToken,
-      discordApiBaseUrl: f.discordApiBaseUrl,
       notificationProvider: f.notificationProvider,
       gmailUser: f.gmailUser,
+      smtpHost: f.smtpHost,
+      smtpPort: f.smtpPort,
+      smtpSecure: f.smtpSecure,
+      smtpUser: f.smtpUser,
+      smtpFrom: f.smtpFrom,
     };
-    const newToken = tokenInput.trim();
-    if (newToken !== "") payload.discordAccountToken = newToken;
     const newGmailPassword = gmailPasswordInput.trim();
     if (newGmailPassword !== "") payload.gmailAppPassword = newGmailPassword;
+    const newSmtpPassword = smtpPasswordInput.trim();
+    if (newSmtpPassword !== "") payload.smtpPassword = newSmtpPassword;
 
     try {
       const response = await fetch("/api/admin/settings", {
@@ -244,10 +245,10 @@ export function AdminSettingsConsole({
       const data = (await response.json()) as AdminSettingsDTO;
       setDto(data);
       setForm(data.settings);
-      setTokenInput("");
       setGmailPasswordInput("");
-      if (newToken !== "") setDiscordTest(null);
+      setSmtpPasswordInput("");
       if (newGmailPassword !== "") setGmailTest(null);
+      if (newSmtpPassword !== "") setSmtpTest(null);
       setSavedMessage(
         "Settings saved. New orders, checkout, and the background watcher use them immediately.",
       );
@@ -292,81 +293,6 @@ export function AdminSettingsConsole({
       setWalletTestError("Network error while testing the wallet.");
     } finally {
       setWalletTesting(false);
-    }
-  }
-
-  async function handleTestDiscord() {
-    if (discordTesting) return;
-    setDiscordTesting(true);
-    setDiscordTest(null);
-    setDiscordTestError(null);
-    const payload: Record<string, unknown> = {
-      discordApiBaseUrl: f.discordApiBaseUrl,
-    };
-    const token = tokenInput.trim();
-    if (token !== "") payload.discordAccountToken = token;
-    try {
-      const response = await fetch("/api/admin/settings/discord/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (response.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-      if (!response.ok) {
-        const error = await readError(
-          response,
-          "Could not check the Discord account.",
-        );
-        setDiscordTestError(error.message);
-        if (error.details) {
-          setFieldErrors((previous) => ({ ...previous, ...error.details }));
-        }
-        return;
-      }
-      setDiscordTest((await response.json()) as DiscordAccountTestDTO);
-    } catch {
-      setDiscordTestError("Network error while checking the Discord account.");
-    } finally {
-      setDiscordTesting(false);
-    }
-  }
-
-  async function handleClearToken() {
-    if (clearingToken) return;
-    setClearingToken(true);
-    setSaveError(null);
-    setSavedMessage(null);
-    try {
-      const response = await fetch("/api/admin/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clearDiscordAccountToken: true }),
-      });
-      if (response.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-      if (!response.ok) {
-        setSaveError(
-          (await readError(response, "Could not remove the saved token.")).message,
-        );
-        return;
-      }
-      const data = (await response.json()) as AdminSettingsDTO;
-      setDto(data);
-      setForm(data.settings);
-      setTokenInput("");
-      setDiscordTest(null);
-      setDiscordTestError(null);
-      clearFieldError("discordAccountToken");
-      setSavedMessage("Saved Discord token removed.");
-    } catch {
-      setSaveError("Network error while removing the saved token.");
-    } finally {
-      setClearingToken(false);
     }
   }
 
@@ -440,6 +366,81 @@ export function AdminSettingsConsole({
     }
   }
 
+  async function handleClearSmtpPassword() {
+    if (clearingSmtp) return;
+    setClearingSmtp(true);
+    setSaveError(null);
+    setSavedMessage(null);
+    try {
+      const response = await fetch("/api/admin/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearSmtpPassword: true }),
+      });
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      if (!response.ok) {
+        setSaveError(
+          (await readError(response, "Could not remove the saved SMTP password."))
+            .message,
+        );
+        return;
+      }
+      const data = (await response.json()) as AdminSettingsDTO;
+      setDto(data);
+      setForm(data.settings);
+      setSmtpPasswordInput("");
+      setSmtpTest(null);
+      setSmtpTestError(null);
+      clearFieldError("smtpPassword");
+      setSavedMessage("Saved Hostinger SMTP password removed.");
+    } catch {
+      setSaveError("Network error while removing the SMTP password.");
+    } finally {
+      setClearingSmtp(false);
+    }
+  }
+
+  async function handleTestSmtp() {
+    if (smtpTesting) return;
+    setSmtpTesting(true);
+    setSmtpTest(null);
+    setSmtpTestError(null);
+    const payload: Record<string, unknown> = {
+      smtpHost: f.smtpHost,
+      smtpPort: f.smtpPort,
+      smtpSecure: f.smtpSecure,
+      smtpUser: f.smtpUser,
+      smtpFrom: f.smtpFrom,
+    };
+    const password = smtpPasswordInput.trim();
+    if (password !== "") payload.smtpPassword = password;
+    try {
+      const response = await fetch("/api/admin/settings/smtp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      if (!response.ok) {
+        const error = await readError(response, "Could not send the test email.");
+        setSmtpTestError(error.message);
+        if (error.details) setFieldErrors((previous) => ({ ...previous, ...error.details }));
+        return;
+      }
+      setSmtpTest((await response.json()) as SmtpTestDTO);
+    } catch {
+      setSmtpTestError("Network error while sending the test email.");
+    } finally {
+      setSmtpTesting(false);
+    }
+  }
+
   async function handleCatalogSync() {
     if (catalogSyncing) return;
     setCatalogSyncing(true);
@@ -481,10 +482,11 @@ export function AdminSettingsConsole({
           <h1 className="mt-1.5 text-[26px] font-bold leading-tight tracking-[-0.02em] text-white sm:text-[30px]">
             Shop settings
           </h1>
-          <p className="mt-2 max-w-[660px] text-[13px] leading-relaxed text-muted">
-            Connect your real Litecoin wallet and the Discord account that buys
-            and collects each gift link. Saved values live server-side and
-            override <code className="font-mono text-[11.5px]">.env</code> defaults.
+          <p className="mt-2 max-w-[700px] text-[13px] leading-relaxed text-muted">
+            Connect payments, the MEmu + Google Play gift worker queue, and the
+            Hostinger SMTP mailbox that emails buyer receipts and gift links.
+            Saved values live server-side and override{" "}
+            <code className="font-mono text-[11.5px]">.env</code> defaults.
           </p>
         </div>
         <button
@@ -511,8 +513,8 @@ export function AdminSettingsConsole({
                 {isLive
                   ? "Live LTC checkout and the wallet watcher are ready."
                   : "Sandbox mode is active — buyers get mock testnet addresses, no real LTC is accepted."}{" "}
-                {autoDiscord
-                  ? "Paid orders will automatically buy the collectible as a Discord gift."
+                {autoWorker
+                  ? "Paid orders queue for the MEmu worker, which buys the gift with Google Play and delivers the link."
                   : "Paid orders wait in the Orders queue for manual delivery."}
               </p>
             </div>
@@ -877,27 +879,32 @@ export function AdminSettingsConsole({
           </details>
         </section>
 
-        {/* ── Discord gift automation ─────────────────────────────────── */}
+        {/* ── MEmu + Google Play gift automation ───────────────── */}
         <section className="rounded-2xl border border-white/[0.07] bg-surface p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-bold text-white">
-                Discord gift automation
+                Discord gift automation (MEmu + Google Play)
               </h2>
               <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-                The account that buys each collectible from the gifting flow and
-                returns the gift link.
+                Paid orders wait for the MEmu Android worker. It opens Discord,
+                buys the collectible as a gift using the Google Play payment
+                method saved on the emulator, extracts the{" "}
+                <code className="font-mono text-[10.5px] text-[#dbdee1]">
+                  discord.com/gifts
+                </code>{" "}
+                link and posts it back to the order.
               </p>
             </div>
             <span
               className={clsx(
                 "shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.05em]",
-                autoDiscord
+                autoWorker
                   ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
                   : "border-white/[0.1] bg-white/[0.04] text-muted",
               )}
             >
-              {autoDiscord ? "Auto-purchase on" : "Manual queue"}
+              {autoWorker ? "MEmu worker on" : "Manual queue"}
             </span>
           </div>
 
@@ -908,11 +915,11 @@ export function AdminSettingsConsole({
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                aria-pressed={!autoDiscord}
+                aria-pressed={!autoWorker}
                 onClick={() => updateField("fulfillmentAdapter", "manual_queue")}
                 className={clsx(
                   "rounded-xl border px-3 py-2.5 text-left transition",
-                  !autoDiscord
+                  !autoWorker
                     ? "border-blurple/60 bg-blurple/[0.12]"
                     : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]",
                 )}
@@ -926,387 +933,88 @@ export function AdminSettingsConsole({
               </button>
               <button
                 type="button"
-                aria-pressed={autoDiscord}
-                onClick={() => updateField("fulfillmentAdapter", "discord_gift")}
+                aria-pressed={autoWorker}
+                onClick={() => updateField("fulfillmentAdapter", "memu_worker")}
                 className={clsx(
                   "rounded-xl border px-3 py-2.5 text-left transition",
-                  autoDiscord
+                  autoWorker
                     ? "border-blurple/60 bg-blurple/[0.12]"
                     : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]",
                 )}
               >
                 <span className="block text-[12.5px] font-semibold text-white">
-                  Automatic Discord gift
+                  MEmu worker (Google Play)
                 </span>
                 <span className="mt-0.5 block text-[11px] leading-snug text-muted">
-                  Buys the exact SKU as a gift and delivers the link.
+                  Buys the gift on the emulator and delivers the link.
                 </span>
               </button>
             </div>
           </div>
 
-          <div className="mt-4">
-            <label htmlFor="discord-account-token" className={LABEL_CLASS}>
-              Discord account token
-            </label>
-            <input
-              id="discord-account-token"
-              name="discordAccountToken"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={tokenInput}
-              onChange={(event) => {
-                setTokenInput(event.target.value);
-                clearFieldError("discordAccountToken");
-                setSavedMessage(null);
-              }}
-              placeholder={
-                meta.discordToken.configured
-                  ? "Saved — leave blank to keep, or paste a new token"
-                  : "Paste the purchasing account's user token"
-              }
-              aria-invalid={fieldErrors.discordAccountToken ? true : undefined}
-              aria-describedby="discord-token-hint"
-              className={clsx(
-                INPUT_CLASS,
-                "mt-1.5 font-mono text-[12px]",
-                fieldErrors.discordAccountToken && INPUT_ERROR_CLASS,
-              )}
-            />
-            {fieldErrors.discordAccountToken ? (
-              <p
-                id="discord-token-hint"
-                role="alert"
-                className="mt-1.5 text-[11.5px] text-[#fda4a6]"
-              >
-                {fieldErrors.discordAccountToken}
-              </p>
-            ) : (
-              <p id="discord-token-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
-                Use the dedicated purchasing account that has your card saved.
-                The token is stored encrypted and never leaves the server.
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px]">
-              <span
-                className={clsx(
-                  "rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold",
-                  meta.discordToken.configured
-                    ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
-                    : "border-discord-yellow/35 bg-discord-yellow/10 text-[#f0d391]",
-                )}
-              >
-                {tokenStatusLabel}
-              </span>
-              {meta.discordToken.configured ? (
-                <button
-                  type="button"
-                  onClick={() => void handleClearToken()}
-                  disabled={clearingToken}
-                  className="font-medium text-muted underline decoration-white/20 underline-offset-2 transition hover:text-white disabled:opacity-50"
-                >
-                  {clearingToken ? "Removing…" : "Remove token"}
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void handleTestDiscord()}
-              disabled={discordTesting}
-              className={clsx(SECONDARY_BUTTON, "h-9 px-3 text-[12px]")}
-            >
-              {discordTesting ? (
-                <RefreshIcon className="h-3.5 w-3.5 animate-spin" />
-              ) : null}
-              {discordTesting
-                ? "Checking Discord…"
-                : "Test token & load saved cards"}
-            </button>
-          </div>
-          {discordTestError ? (
-            <p role="alert" className="mt-2 text-[12px] leading-relaxed text-[#fda4a6]">
-              {discordTestError}
+          <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
+              Required on the RDP / MEmu host
             </p>
-          ) : null}
-          {discordTest ? (
-            <div
-              data-testid="discord-test-result"
-              className="mt-3 rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-3"
-            >
-              <p className="text-[12px] leading-relaxed text-[#57F287]">
-                Connected as{" "}
-                <span className="font-semibold text-white">
-                  {discordTest.account.username}
-                </span>
-                {discordTest.account.globalName
-                  ? ` (${discordTest.account.globalName})`
-                  : ""}{" "}
-                <span className="font-mono text-[10.5px] text-subtle">
-                  ID {discordTest.account.id}
-                </span>
-              </p>
-              {discordTest.sourcesError ? (
-                <p className="mt-2 text-[12px] leading-relaxed text-[#fda4a6]">
-                  Could not load saved cards: {discordTest.sourcesError}
-                </p>
-              ) : discordTest.paymentSources.length === 0 ? (
-                <p className="mt-2 text-[12px] leading-relaxed text-[#f0d391]">
-                  No saved cards on this account. Add your card inside Discord
-                  (User Settings → Billing → Payment Methods), then test again.
-                </p>
-              ) : (
-                <fieldset className="mt-2.5">
-                  <legend className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
-                    Saved payment sources · pick one
-                  </legend>
-                  <div className="mt-1.5 flex flex-col gap-1.5">
-                    {discordTest.paymentSources.map((source) => {
-                      const selected = f.discordPaymentSourceId === source.id;
-                      return (
-                        <label
-                          key={source.id}
-                          className={clsx(
-                            "flex cursor-pointer items-start gap-2.5 rounded-lg border px-2.5 py-2 text-[12px] transition",
-                            selected
-                              ? "border-blurple/60 bg-blurple/[0.12]"
-                              : "border-white/[0.07] bg-white/[0.02] hover:border-white/[0.14]",
-                          )}
-                        >
-                          <input
-                            type="radio"
-                            name="discord-payment-source-choice"
-                            checked={selected}
-                            onChange={() =>
-                              updateField("discordPaymentSourceId", source.id)
-                            }
-                            className="mt-0.5 accent-[#5865F2]"
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-medium text-white">
-                              {source.label}
-                              {source.isDefault ? " · default" : ""}
-                              {source.invalid ? " · invalid" : ""}
-                            </span>
-                            <span className="mt-0.5 block break-all font-mono text-[10.5px] text-subtle">
-                              ID {source.id}
-                            </span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </fieldset>
-              )}
-            </div>
-          ) : null}
-
-          <div className="mt-4">
-            <label htmlFor="discord-payment-source-id" className={LABEL_CLASS}>
-              Payment source ID (saved card)
-            </label>
-            <input
-              id="discord-payment-source-id"
-              name="discordPaymentSourceId"
-              type="text"
-              inputMode="numeric"
-              autoComplete="off"
-              value={f.discordPaymentSourceId}
-              onChange={(event) =>
-                updateField("discordPaymentSourceId", event.target.value)
-              }
-              placeholder="Select a card above or paste its numeric ID"
-              className={clsx(
-                INPUT_CLASS,
-                "mt-1.5 font-mono text-[12px]",
-                fieldErrors.discordPaymentSourceId && INPUT_ERROR_CLASS,
-              )}
-            />
-            {fieldErrors.discordPaymentSourceId ? (
-              <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
-                {fieldErrors.discordPaymentSourceId}
-              </p>
-            ) : (
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
-                The card Discord charges when an order is fulfilled. Use “Test
-                token &amp; load saved cards” to list the cards saved on the
-                account and pick one.
-              </p>
-            )}
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-muted">
+              <li>
+                MEmu instance 0 running with Discord signed into the buying
+                account.
+              </li>
+              <li>
+                Google Play Store signed in with the payment method to charge.
+              </li>
+              <li>
+                Worker started (<code className="font-mono">worker/main.py</code>{" "}
+                or <code className="font-mono">scripts/bootstrap-rdp.ps1</code>
+                ); its heartbeat is shown in Orders.
+              </li>
+            </ol>
+            <p className="mt-2 text-[11.5px] leading-relaxed text-subtle">
+              No Discord user token or Discord saved card is stored by the shop.
+              The worker drives the Android UI and the Google Play purchase
+              sheet directly; if Google Play asks for the account password, set{" "}
+              <code className="font-mono text-[11px]">GOOGLE_PLAY_PASSWORD</code>{" "}
+              in <code className="font-mono text-[11px]">worker/.env</code>.
+            </p>
           </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="discord-currency" className={LABEL_CLASS}>
-                Currency
-              </label>
-              <input
-                id="discord-currency"
-                name="discordPaymentCurrency"
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={3}
-                value={f.discordPaymentCurrency}
-                onChange={(event) =>
-                  updateField("discordPaymentCurrency", event.target.value)
-                }
-                placeholder="usd"
-                className={clsx(
-                  INPUT_CLASS,
-                  "mt-1.5 uppercase",
-                  fieldErrors.discordPaymentCurrency && INPUT_ERROR_CLASS,
-                )}
-              />
-              {fieldErrors.discordPaymentCurrency ? (
-                <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
-                  {fieldErrors.discordPaymentCurrency}
-                </p>
-              ) : (
-                <p className="mt-1.5 text-[11px] text-subtle">3-letter ISO code.</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="discord-country" className={LABEL_CLASS}>
-                Country code
-              </label>
-              <input
-                id="discord-country"
-                name="discordPaymentCountryCode"
-                type="text"
-                autoComplete="off"
-                spellCheck={false}
-                maxLength={2}
-                value={f.discordPaymentCountryCode}
-                onChange={(event) =>
-                  updateField("discordPaymentCountryCode", event.target.value)
-                }
-                placeholder="US"
-                className={clsx(
-                  INPUT_CLASS,
-                  "mt-1.5 uppercase",
-                  fieldErrors.discordPaymentCountryCode && INPUT_ERROR_CLASS,
-                )}
-              />
-              {fieldErrors.discordPaymentCountryCode ? (
-                <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
-                  {fieldErrors.discordPaymentCountryCode}
-                </p>
-              ) : (
-                <p className="mt-1.5 text-[11px] text-subtle">Optional, e.g. US.</p>
-              )}
-            </div>
-          </div>
-
-          <details className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3.5 py-3">
-            <summary className="cursor-pointer text-[12px] font-semibold text-muted">
-              Advanced
-            </summary>
-            <div className="mt-3 flex flex-col gap-3">
-              <div>
-                <label htmlFor="discord-api-base" className={LABEL_CLASS}>
-                  Discord API base URL
-                </label>
-                <input
-                  id="discord-api-base"
-                  name="discordApiBaseUrl"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={f.discordApiBaseUrl}
-                  onChange={(event) =>
-                    updateField("discordApiBaseUrl", event.target.value)
-                  }
-                  placeholder="https://discord.com/api/v9"
-                  className={clsx(
-                    INPUT_CLASS,
-                    "mt-1.5 font-mono text-[11.5px]",
-                    fieldErrors.discordApiBaseUrl && INPUT_ERROR_CLASS,
-                  )}
-                />
-                {fieldErrors.discordApiBaseUrl ? (
-                  <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
-                    {fieldErrors.discordApiBaseUrl}
-                  </p>
-                ) : null}
-              </div>
-              <div>
-                <label htmlFor="discord-purchase-token" className={LABEL_CLASS}>
-                  Payment client token (optional UUIDv4)
-                </label>
-                <input
-                  id="discord-purchase-token"
-                  name="discordPurchaseToken"
-                  type="text"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={f.discordPurchaseToken}
-                  onChange={(event) =>
-                    updateField("discordPurchaseToken", event.target.value)
-                  }
-                  placeholder="Auto-generated, persisted, and rotated automatically"
-                  className={clsx(
-                    INPUT_CLASS,
-                    "mt-1.5 font-mono text-[11.5px]",
-                    fieldErrors.discordPurchaseToken && INPUT_ERROR_CLASS,
-                  )}
-                />
-                {fieldErrors.discordPurchaseToken ? (
-                  <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
-                    {fieldErrors.discordPurchaseToken}
-                  </p>
-                ) : (
-                  <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
-                    Leave empty to auto-generate and rotate before Discord&rsquo;s
-                    60-day payment-client expiry.
-                  </p>
-                )}
-              </div>
-            </div>
-          </details>
 
           <p className="mt-4 text-[11.5px] leading-relaxed text-muted">
-            When payment confirms, the server calls Discord&rsquo;s Store API{" "}
+            When payment confirms, the order is queued as{" "}
             <code className="font-mono text-[10.5px] text-[#dbdee1]">
-              POST /store/skus/&lt;skuId&gt;/purchase
-            </code>{" "}
-            with <code className="font-mono text-[10.5px] text-[#dbdee1]">gift: true</code>, the
-            selected card, and a fresh{" "}
-            <code className="font-mono text-[10.5px] text-[#dbdee1]">load_id</code>. The
-            returned{" "}
-            <code className="font-mono text-[10.5px] text-[#dbdee1]">
-              https://discord.com/gifts/&lt;gift_code&gt;
-            </code>{" "}
-            link is encrypted at rest and appears automatically on the
-            buyer&rsquo;s order page.
+              pending_fulfillment
+            </code>
+            . The worker claims it via heartbeat, completes the Discord gift
+            purchase through Google Play, extracts the gift link and calls the
+            deliver endpoint. The link is encrypted at rest, shown on the
+            buyer&apos;s order page, and emailed through the selected SMTP
+            provider below.
           </p>
         </section>
 
-        {/* ── Email receipts (Gmail SMTP) ─────────────────────────────── */}
+        {/* ── Email receipts (Hostinger SMTP / Gmail) ──────────────────── */}
         <section className="rounded-2xl border border-white/[0.07] bg-surface p-5 lg:col-span-2">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-[16px] font-bold text-white">
-                Email receipts (Gmail)
+                Email receipts (Hostinger SMTP)
               </h2>
-              <p className="mt-1 max-w-[620px] text-[12.5px] leading-relaxed text-muted">
-                Send buyer emails from your own Gmail account: the order and
-                LTC payment instructions, payment confirmation, and the final
-                delivery / gift link.
+              <p className="mt-1 max-w-[660px] text-[12.5px] leading-relaxed text-muted">
+                Send buyer emails through Hostinger&rsquo;s SMTP server (or
+                Gmail): the order and payment instructions, payment
+                confirmation, and the final delivery email with the Discord
+                gift link.
               </p>
             </div>
             <span
               className={clsx(
                 "shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.05em]",
-                gmailMode
+                gmailMode || smtpMode
                   ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
                   : "border-white/[0.1] bg-white/[0.04] text-muted",
               )}
             >
-              {gmailMode ? "Gmail on" : smtpEnvMode ? "Custom SMTP" : "Console log"}
+              {gmailMode ? "Gmail on" : smtpMode ? "Hostinger SMTP on" : "Console log"}
             </span>
           </div>
 
@@ -1314,14 +1022,14 @@ export function AdminSettingsConsole({
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
               Delivery
             </p>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
-                aria-pressed={!gmailMode && !smtpEnvMode}
+                aria-pressed={!gmailMode && !smtpMode}
                 onClick={() => updateField("notificationProvider", "console")}
                 className={clsx(
                   "rounded-xl border px-3 py-2.5 text-left transition",
-                  !gmailMode && !smtpEnvMode
+                  !gmailMode && !smtpMode
                     ? "border-blurple/60 bg-blurple/[0.12]"
                     : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]",
                 )}
@@ -1330,8 +1038,25 @@ export function AdminSettingsConsole({
                   Console log only
                 </span>
                 <span className="mt-0.5 block text-[11px] leading-snug text-muted">
-                  No real email; receipts are printed to the server console for
-                  testing.
+                  No real email; receipts are printed to the server console.
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={smtpMode}
+                onClick={() => updateField("notificationProvider", "smtp")}
+                className={clsx(
+                  "rounded-xl border px-3 py-2.5 text-left transition",
+                  smtpMode
+                    ? "border-blurple/60 bg-blurple/[0.12]"
+                    : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.16]",
+                )}
+              >
+                <span className="block text-[12.5px] font-semibold text-white">
+                  Hostinger SMTP
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                  Sends real receipts through your Hostinger mailbox.
                 </span>
               </button>
               <button
@@ -1349,176 +1074,451 @@ export function AdminSettingsConsole({
                   Gmail SMTP
                 </span>
                 <span className="mt-0.5 block text-[11px] leading-snug text-muted">
-                  Sends real receipts to the buyer&rsquo;s email through your
-                  Gmail address.
+                  Sends real receipts through your Gmail address.
                 </span>
               </button>
             </div>
-            {smtpEnvMode ? (
-              <p className="mt-2 text-[11.5px] leading-relaxed text-[#f0d391]">
-                A custom SMTP server from <code className="font-mono">.env</code>{" "}
-                is currently active. Pick Console or Gmail and save to replace
-                it.
-              </p>
-            ) : null}
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div>
-              <label htmlFor="gmail-user" className={LABEL_CLASS}>
-                Gmail address
-              </label>
-              <input
-                id="gmail-user"
-                name="gmailUser"
-                type="email"
-                inputMode="email"
-                autoComplete="off"
-                spellCheck={false}
-                value={f.gmailUser}
-                onChange={(event) => {
-                  updateField("gmailUser", event.target.value);
-                  setGmailTest(null);
-                }}
-                placeholder="yourshop@gmail.com"
-                aria-invalid={fieldErrors.gmailUser ? true : undefined}
-                aria-describedby="gmail-user-hint"
-                className={clsx(
-                  INPUT_CLASS,
-                  "mt-1.5 font-mono text-[12px]",
-                  fieldErrors.gmailUser && INPUT_ERROR_CLASS,
-                )}
-              />
-              {fieldErrors.gmailUser ? (
-                <p
-                  id="gmail-user-hint"
-                  role="alert"
-                  className="mt-1.5 text-[11.5px] text-[#fda4a6]"
-                >
-                  {fieldErrors.gmailUser}
-                </p>
-              ) : (
-                <p id="gmail-user-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
-                  The Google account that signs in to Gmail SMTP. Buyers see
-                  this address as the sender.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label htmlFor="gmail-app-password" className={LABEL_CLASS}>
-                Google app password (16 characters)
-              </label>
-              <input
-                id="gmail-app-password"
-                name="gmailAppPassword"
-                type="password"
-                autoComplete="new-password"
-                spellCheck={false}
-                value={gmailPasswordInput}
-                onChange={(event) => {
-                  setGmailPasswordInput(event.target.value);
-                  clearFieldError("gmailAppPassword");
-                  setSavedMessage(null);
-                  setGmailTest(null);
-                }}
-                placeholder={
-                  meta.gmail.configured
-                    ? "Saved — leave blank to keep, or paste a new one"
-                    : "e.g. abcd efgh ijkl mnop"
-                }
-                aria-invalid={fieldErrors.gmailAppPassword ? true : undefined}
-                aria-describedby="gmail-app-password-hint"
-                className={clsx(
-                  INPUT_CLASS,
-                  "mt-1.5 font-mono text-[12px] tracking-[0.08em]",
-                  fieldErrors.gmailAppPassword && INPUT_ERROR_CLASS,
-                )}
-              />
-              {fieldErrors.gmailAppPassword ? (
-                <p
-                  id="gmail-app-password-hint"
-                  role="alert"
-                  className="mt-1.5 text-[11.5px] leading-relaxed text-[#fda4a6]"
-                >
-                  {fieldErrors.gmailAppPassword}
-                </p>
-              ) : (
-                <p id="gmail-app-password-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
-                  Spaces are fine. Create one in{" "}
-                  <a
-                    href="https://myaccount.google.com/apppasswords"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[#c4b5fd] underline decoration-plum/40 underline-offset-2 transition hover:text-white"
-                  >
-                    Google Account → Security → App passwords
-                  </a>{" "}
-                  (2-Step Verification must be on). Stored encrypted and never
-                  shown again.
-                </p>
-              )}
-              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px]">
-                <span
-                  className={clsx(
-                    "rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold",
-                    meta.gmail.configured
-                      ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
-                      : "border-discord-yellow/35 bg-discord-yellow/10 text-[#f0d391]",
-                  )}
-                >
-                  {gmailStatusLabel}
+          {smtpMode ? (
+            <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#14101d] p-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  Hostinger preset
                 </span>
-                {meta.gmail.configured ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleClearGmailPassword()}
-                    disabled={clearingGmail}
-                    className="font-medium text-muted underline decoration-white/20 underline-offset-2 transition hover:text-white disabled:opacity-50"
-                  >
-                    {clearingGmail ? "Removing…" : "Remove app password"}
-                  </button>
+                {HOSTINGER_SMTP_PRESETS.map((preset) => {
+                  const active =
+                    f.smtpHost === preset.host &&
+                    f.smtpPort === preset.port &&
+                    f.smtpSecure === preset.secure;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        updateField("smtpHost", preset.host);
+                        updateField("smtpPort", preset.port);
+                        updateField("smtpSecure", preset.secure);
+                        setSmtpTest(null);
+                      }}
+                      className={clsx(
+                        "rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition",
+                        active
+                          ? "border-blurple/60 bg-blurple/[0.12] text-white"
+                          : "border-white/[0.08] bg-white/[0.02] text-muted hover:border-white/[0.16] hover:text-white",
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="smtp-host" className={LABEL_CLASS}>
+                    SMTP host
+                  </label>
+                  <input
+                    id="smtp-host"
+                    name="smtpHost"
+                    type="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={f.smtpHost}
+                    onChange={(event) => {
+                      updateField("smtpHost", event.target.value);
+                      setSmtpTest(null);
+                    }}
+                    placeholder="smtp.hostinger.com"
+                    className={clsx(
+                      INPUT_CLASS,
+                      "mt-1.5 font-mono text-[12px]",
+                      fieldErrors.smtpHost && INPUT_ERROR_CLASS,
+                    )}
+                  />
+                  {fieldErrors.smtpHost ? (
+                    <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
+                      {fieldErrors.smtpHost}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+                      Hostinger email server: smtp.hostinger.com.
+                    </p>
+                  )}
+                </div>
+                <div className="grid grid-cols-[110px_1fr] gap-3">
+                  <div>
+                    <label htmlFor="smtp-port" className={LABEL_CLASS}>
+                      Port
+                    </label>
+                    <input
+                      id="smtp-port"
+                      name="smtpPort"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={65535}
+                      value={f.smtpPort}
+                      onChange={(event) => {
+                        updateField("smtpPort", Number(event.target.value) || 465);
+                        setSmtpTest(null);
+                      }}
+                      className={clsx(
+                        INPUT_CLASS,
+                        "mt-1.5 font-mono text-[12px]",
+                        fieldErrors.smtpPort && INPUT_ERROR_CLASS,
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <span className={LABEL_CLASS}>Encryption</span>
+                    <label className="mt-1.5 flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.08] bg-[#14101d] px-3 text-[12px] text-[#dbdee1]">
+                      <input
+                        type="checkbox"
+                        checked={f.smtpSecure}
+                        onChange={(event) => {
+                          updateField("smtpSecure", event.target.checked);
+                          setSmtpTest(null);
+                        }}
+                        className="h-4 w-4 accent-[#5865F2]"
+                      />
+                      SSL/TLS on (465)
+                    </label>
+                  </div>
+                </div>
+                {fieldErrors.smtpPort ? (
+                  <p role="alert" className="text-[11.5px] text-[#fda4a6]">
+                    {fieldErrors.smtpPort}
+                  </p>
                 ) : null}
               </div>
-            </div>
-          </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => void handleTestGmail()}
-              disabled={gmailTesting}
-              className={clsx(SECONDARY_BUTTON, "h-9 px-3 text-[12px]")}
-            >
-              {gmailTesting ? (
-                <RefreshIcon className="h-3.5 w-3.5 animate-spin" />
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="smtp-user" className={LABEL_CLASS}>
+                    Hostinger email address (SMTP username)
+                  </label>
+                  <input
+                    id="smtp-user"
+                    name="smtpUser"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={f.smtpUser}
+                    onChange={(event) => {
+                      updateField("smtpUser", event.target.value);
+                      setSmtpTest(null);
+                    }}
+                    placeholder="no-reply@yourdomain.com"
+                    className={clsx(
+                      INPUT_CLASS,
+                      "mt-1.5 font-mono text-[12px]",
+                      fieldErrors.smtpUser && INPUT_ERROR_CLASS,
+                    )}
+                  />
+                  {fieldErrors.smtpUser ? (
+                    <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
+                      {fieldErrors.smtpUser}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+                      The full mailbox email address from Hostinger hPanel.
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label htmlFor="smtp-password" className={LABEL_CLASS}>
+                    Mailbox / app password
+                  </label>
+                  <input
+                    id="smtp-password"
+                    name="smtpPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    value={smtpPasswordInput}
+                    onChange={(event) => {
+                      setSmtpPasswordInput(event.target.value);
+                      clearFieldError("smtpPassword");
+                      setSavedMessage(null);
+                      setSmtpTest(null);
+                    }}
+                    placeholder={
+                      meta.smtp.configured
+                        ? "Saved — leave blank to keep, or paste a new one"
+                        : "Mailbox password or 16-character app password"
+                    }
+                    className={clsx(
+                      INPUT_CLASS,
+                      "mt-1.5 font-mono text-[12px]",
+                      fieldErrors.smtpPassword && INPUT_ERROR_CLASS,
+                    )}
+                  />
+                  {fieldErrors.smtpPassword ? (
+                    <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
+                      {fieldErrors.smtpPassword}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+                      Use the Hostinger mailbox password or its app password.
+                      Stored encrypted and never shown again.
+                    </p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px]">
+                    <span
+                      className={clsx(
+                        "rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold",
+                        meta.smtp.configured
+                          ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
+                          : "border-discord-yellow/35 bg-discord-yellow/10 text-[#f0d391]",
+                      )}
+                    >
+                      {smtpStatusLabel}
+                    </span>
+                    {meta.smtp.configured ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleClearSmtpPassword()}
+                        disabled={clearingSmtp}
+                        className="font-medium text-muted underline decoration-white/20 underline-offset-2 transition hover:text-white disabled:opacity-50"
+                      >
+                        {clearingSmtp ? "Removing…" : "Remove password"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-3">
+                <label htmlFor="smtp-from" className={LABEL_CLASS}>
+                  From header (optional)
+                </label>
+                <input
+                  id="smtp-from"
+                  name="smtpFrom"
+                  type="text"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={f.smtpFrom}
+                  onChange={(event) => {
+                    updateField("smtpFrom", event.target.value);
+                    setSmtpTest(null);
+                  }}
+                  placeholder={'Decor Vault <no-reply@yourdomain.com>'}
+                  className={clsx(
+                    INPUT_CLASS,
+                    "mt-1.5 font-mono text-[11.5px]",
+                    fieldErrors.smtpFrom && INPUT_ERROR_CLASS,
+                  )}
+                />
+                {fieldErrors.smtpFrom ? (
+                  <p role="alert" className="mt-1.5 text-[11.5px] text-[#fda4a6]">
+                    {fieldErrors.smtpFrom}
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-subtle">
+                    Leave empty to send as &ldquo;Decor Vault&rdquo; from the
+                    mailbox address above.
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleTestSmtp()}
+                  disabled={smtpTesting}
+                  className={clsx(SECONDARY_BUTTON, "h-9 px-3 text-[12px]")}
+                >
+                  {smtpTesting ? (
+                    <RefreshIcon className="h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  {smtpTesting ? "Sending test email…" : "Send test email"}
+                </button>
+                <span className="text-[11.5px] text-subtle">
+                  Sends a test to the Hostinger mailbox itself using the values
+                  above (or the saved ones).
+                </span>
+              </div>
+              {smtpTestError ? (
+                <p role="alert" className="mt-2 text-[12px] leading-relaxed text-[#fda4a6]">
+                  {smtpTestError}
+                </p>
               ) : null}
-              {gmailTesting ? "Sending test email…" : "Send test email"}
-            </button>
-            <span className="text-[11.5px] text-subtle">
-              Uses the address/password above (or the saved ones) and emails
-              that Gmail address.
-            </span>
-          </div>
-          {gmailTestError ? (
-            <p role="alert" className="mt-2 text-[12px] leading-relaxed text-[#fda4a6]">
-              {gmailTestError}
-            </p>
+              {smtpTest ? (
+                <p
+                  data-testid="smtp-test-result"
+                  className="mt-2 rounded-xl border border-white/[0.07] bg-[#0f0c16] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#57F287]"
+                >
+                  {smtpTest.message}
+                </p>
+              ) : null}
+            </div>
           ) : null}
-          {gmailTest ? (
-            <p
-              data-testid="gmail-test-result"
-              className="mt-2 rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#57F287]"
-            >
-              {gmailTest.message}
-            </p>
+
+          {gmailMode ? (
+            <>
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label htmlFor="gmail-user" className={LABEL_CLASS}>
+                    Gmail address
+                  </label>
+                  <input
+                    id="gmail-user"
+                    name="gmailUser"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={f.gmailUser}
+                    onChange={(event) => {
+                      updateField("gmailUser", event.target.value);
+                      setGmailTest(null);
+                    }}
+                    placeholder="yourshop@gmail.com"
+                    aria-invalid={fieldErrors.gmailUser ? true : undefined}
+                    aria-describedby="gmail-user-hint"
+                    className={clsx(
+                      INPUT_CLASS,
+                      "mt-1.5 font-mono text-[12px]",
+                      fieldErrors.gmailUser && INPUT_ERROR_CLASS,
+                    )}
+                  />
+                  {fieldErrors.gmailUser ? (
+                    <p
+                      id="gmail-user-hint"
+                      role="alert"
+                      className="mt-1.5 text-[11.5px] text-[#fda4a6]"
+                    >
+                      {fieldErrors.gmailUser}
+                    </p>
+                  ) : (
+                    <p id="gmail-user-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
+                      The Google account that signs in to Gmail SMTP. Buyers see
+                      this address as the sender.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label htmlFor="gmail-app-password" className={LABEL_CLASS}>
+                    Google app password (16 characters)
+                  </label>
+                  <input
+                    id="gmail-app-password"
+                    name="gmailAppPassword"
+                    type="password"
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    value={gmailPasswordInput}
+                    onChange={(event) => {
+                      setGmailPasswordInput(event.target.value);
+                      clearFieldError("gmailAppPassword");
+                      setSavedMessage(null);
+                      setGmailTest(null);
+                    }}
+                    placeholder={
+                      meta.gmail.configured
+                        ? "Saved — leave blank to keep, or paste a new one"
+                        : "e.g. abcd efgh ijkl mnop"
+                    }
+                    aria-invalid={fieldErrors.gmailAppPassword ? true : undefined}
+                    aria-describedby="gmail-app-password-hint"
+                    className={clsx(
+                      INPUT_CLASS,
+                      "mt-1.5 font-mono text-[12px] tracking-[0.08em]",
+                      fieldErrors.gmailAppPassword && INPUT_ERROR_CLASS,
+                    )}
+                  />
+                  {fieldErrors.gmailAppPassword ? (
+                    <p
+                      id="gmail-app-password-hint"
+                      role="alert"
+                      className="mt-1.5 text-[11.5px] leading-relaxed text-[#fda4a6]"
+                    >
+                      {fieldErrors.gmailAppPassword}
+                    </p>
+                  ) : (
+                    <p id="gmail-app-password-hint" className="mt-1.5 text-[11.5px] leading-relaxed text-subtle">
+                      Spaces are fine. Create one in{" "}
+                      <a
+                        href="https://myaccount.google.com/apppasswords"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[#c4b5fd] underline decoration-plum/40 underline-offset-2 transition hover:text-white"
+                      >
+                        Google Account → Security → App passwords
+                      </a>{" "}
+                      (2-Step Verification must be on). Stored encrypted and never
+                      shown again.
+                    </p>
+                  )}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px]">
+                    <span
+                      className={clsx(
+                        "rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold",
+                        meta.gmail.configured
+                          ? "border-discord-green/40 bg-discord-green/10 text-[#57F287]"
+                          : "border-discord-yellow/35 bg-discord-yellow/10 text-[#f0d391]",
+                      )}
+                    >
+                      {gmailStatusLabel}
+                    </span>
+                    {meta.gmail.configured ? (
+                      <button
+                        type="button"
+                        onClick={() => void handleClearGmailPassword()}
+                        disabled={clearingGmail}
+                        className="font-medium text-muted underline decoration-white/20 underline-offset-2 transition hover:text-white disabled:opacity-50"
+                      >
+                        {clearingGmail ? "Removing…" : "Remove app password"}
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleTestGmail()}
+                  disabled={gmailTesting}
+                  className={clsx(SECONDARY_BUTTON, "h-9 px-3 text-[12px]")}
+                >
+                  {gmailTesting ? (
+                    <RefreshIcon className="h-3.5 w-3.5 animate-spin" />
+                  ) : null}
+                  {gmailTesting ? "Sending test email…" : "Send test email"}
+                </button>
+                <span className="text-[11.5px] text-subtle">
+                  Uses the address/password above (or the saved ones) and emails
+                  that Gmail address.
+                </span>
+              </div>
+              {gmailTestError ? (
+                <p role="alert" className="mt-2 text-[12px] leading-relaxed text-[#fda4a6]">
+                  {gmailTestError}
+                </p>
+              ) : null}
+              {gmailTest ? (
+                <p
+                  data-testid="gmail-test-result"
+                  className="mt-2 rounded-xl border border-white/[0.07] bg-[#14101d] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#57F287]"
+                >
+                  {gmailTest.message}
+                </p>
+              ) : null}
+            </>
           ) : null}
 
           <p className="mt-4 text-[11.5px] leading-relaxed text-muted">
             Buyer emails go out automatically on order creation, payment
-            confirmation and delivery, and include the order tracking page
-            and the Discord gift link once it is ready. Emails are only sent
-            when Gmail SMTP is selected and saved.
+            confirmation and delivery, and include the order tracking page and
+            the Discord gift link once the MEmu worker has delivered it. Emails
+            are only sent when Hostinger SMTP or Gmail SMTP is selected and
+            saved.
           </p>
         </section>
 

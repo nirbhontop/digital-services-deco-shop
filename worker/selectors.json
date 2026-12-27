@@ -1,5 +1,5 @@
 {
-  "_comment": "Editable uiautomator2 selectors for the Discord Android purchase flow. Tune with worker/inspect_ui.py. Each entry is a list of candidates tried in order; values may use the format placeholder {query}.",
+  "_comment": "Editable uiautomator2 selectors for the Discord Android + Google Play purchase flow. Tune with worker/inspect_ui.py. Each entry is a list of candidates tried in order; values may use the format placeholder {query}. Candidates may combine comma-separated key=value pairs (packageName, resourceId, text, textContains, descriptionContains, className).",
   "home_ready": [
     "textContains=Friends",
     "textContains=Messages",
@@ -37,11 +37,83 @@
     "textContains=Purchase",
     "textContains=Send Gift"
   ],
+  "play_sheet": [
+    "packageName=com.android.vending",
+    "packageName=com.android.vending,textContains=Complete purchase",
+    "textContains=Complete purchase",
+    "textContains=Payment method"
+  ],
+  "play_buy_button": [
+    "resourceId=com.android.vending:id/buy_button",
+    "resourceId=com.android.vending:id/confirm_button",
+    "resourceId=com.android.vending:id/positive_button",
+    "packageName=com.android.vending,text=Buy",
+    "packageName=com.android.vending,textContains=Buy",
+    "packageName=com.android.vending,textContains=Pay",
+    "packageName=com.android.vending,textContains=Purchase",
+    "textContains=1-tap buy"
+  ],
+  "play_payment_method": [
+    "packageName=com.android.vending,textContains={query}",
+    "packageName=com.android.vending,descriptionContains={query}"
+  ],
+  "play_password_field": [
+    "packageName=com.android.vending,className=android.widget.EditText",
+    "resourceId=com.android.vending:id/password_text_field",
+    "resourceId=com.google.android.gms:id/password",
+    "packageName=com.google.android.gms,className=android.widget.EditText",
+    "textContains=Enter your password",
+    "textContains=Password"
+  ],
+  "play_password_submit": [
+    "packageName=com.android.vending,text=Confirm",
+    "packageName=com.android.vending,text=Next",
+    "packageName=com.android.vending,text=Verify",
+    "packageName=com.android.vending,text=Submit",
+    "packageName=com.google.android.gms,text=Next",
+    "packageName=com.google.android.gms,text=Sign in",
+    "textContains=Confirm"
+  ],
+  "play_success": [
+    "packageName=com.android.vending,textContains=Purchase complete",
+    "packageName=com.android.vending,textContains=Thank you",
+    "packageName=com.android.vending,textContains=purchase was successful",
+    "textContains=Purchase complete",
+    "textContains=Thank you"
+  ],
+  "play_done_button": [
+    "packageName=com.android.vending,text=Done",
+    "packageName=com.android.vending,textContains=Done",
+    "packageName=com.android.vending,text=Close",
+    "text=Done"
+  ],
+  "play_error": [
+    "textContains=payment method was declined",
+    "textContains=Payment declined",
+    "textContains=Card declined",
+    "textContains=Couldn't complete",
+    "textContains=Something went wrong",
+    "textContains=Add a payment method",
+    "textContains=Update payment method",
+    "textContains=Or, add a new payment method"
+  ],
+  "play_biometric_prompt": [
+    "textContains=Fingerprint",
+    "textContains=Use fingerprint",
+    "textContains=Biometric",
+    "textContains=Touch the fingerprint sensor"
+  ],
   "success_marker": [
     "textContains=Gift",
     "textContains=Sent",
     "textContains=Copy Link",
     "textContains=Share"
+  ],
+  "copy_link_button": [
+    "textContains=Copy Link",
+    "text=Copy Link",
+    "descriptionContains=Copy Link",
+    "textContains=Copy"
   ],
   "gift_link": [
     "textContains=discord.com/gifts",

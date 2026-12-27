@@ -1,9 +1,9 @@
 /**
- * End-to-end test for the LIVE LTC payment rail + automatic Discord gift
- * fulfillment configured through runtime settings (the same storage used by
- * /admin/settings): real-wallet quotes, the Esplora wallet watcher, shared
- * wallet exact-amount matching, and the Discord Store API gift purchase —
- * all against local mock HTTP servers. No network, no real LTC, no charges.
+ * End-to-end test for the LIVE LTC payment rail configured through runtime
+ * settings (the same storage used by /admin/settings): real-wallet quotes,
+ * the Esplora wallet watcher, shared wallet exact-amount matching, and
+ * queueing confirmed orders for the MEmu Google Play worker — all against a
+ * local mock Esplora/rate server. No network, no real LTC, no charges.
  *
  *   npm run live:test
  *
@@ -15,8 +15,8 @@ import nextEnv from "@next/env";
 nextEnv.loadEnvConfig(process.cwd(), false);
 // Deterministic values regardless of local .env tweaks.
 process.env.LTC_REQUIRED_CONFIRMATIONS = "2";
-process.env.DISCORD_PURCHASE_TIMEOUT_MS = "5000";
 process.env.EMBEDDED_WORKER = "false";
+process.env.NOTIFICATION_PROVIDER = "console";
 
 import http from "node:http";
 import { createHash, randomBytes } from "node:crypto";
@@ -25,12 +25,7 @@ import { encodeBech32, generateSandboxLtcAddress } from "../src/lib/ltc";
 
 const DOOM_SKU = "1579627916692693103"; // Doctor Doom — seeded $4.25 override
 const GIFT_CODE = "LIVETESTGIFTCODE01";
-const ACCOUNT_TOKEN = "mock-live-account-token-123456";
-const PAYMENT_SOURCE_ID = "222222222222222222";
-const UUID_V4 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RUNTIME_SETTINGS_KEY = "shop.runtime_settings_v1";
-const PURCHASE_TOKEN_KEY = "discord.purchase_token";
 
 let passed = 0;
 let failed = 0;
@@ -103,18 +98,12 @@ function makeBase58Check(version: number, payload: Uint8Array): string {
   return base58Encode(Buffer.concat([body, checksum]));
 }
 
-// ── Mock HTTP server: Esplora + rate API + Discord API ──────────────────────
+// ── Mock HTTP server: Esplora + rate API ─────────────────────────────────────
 
 interface MockTx {
   txid: string;
   status: { confirmed: boolean; block_height?: number };
   vout: Array<{ scriptpubkey_address?: string; value?: number }>;
-}
-
-interface DiscordPurchaseRequest {
-  skuId: string;
-  authorization: string | undefined;
-  body: Record<string, unknown>;
 }
 
 const TXID_A = /^[a-f0-9]{64}$/;
@@ -123,8 +112,6 @@ void TXID_A;
 const tipHeight = 2_600_000;
 let addressTxs: MockTx[] = [];
 const txById = new Map<string, MockTx>();
-const discordPurchaseRequests: DiscordPurchaseRequest[] = [];
-const discordCalls: Array<{ method: string; path: string; auth: string | undefined }> = [];
 
 const mockServer = http.createServer((req, res) => {
   let raw = "";
@@ -136,7 +123,6 @@ const mockServer = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     const pathname = decodeURIComponent(url.pathname);
     const method = req.method ?? "GET";
-    const authorization = req.headers.authorization;
 
     const reply = (status: number, payload: unknown) => {
       res.writeHead(status, { "Content-Type": "application/json" });
@@ -176,75 +162,27 @@ const mockServer = http.createServer((req, res) => {
       return;
     }
 
-    // Mock Discord API under /api/v9
-    if (pathname.startsWith("/api/v9/")) {
-      discordCalls.push({ method, path: pathname, auth: authorization });
-      if (authorization !== ACCOUNT_TOKEN) {
-        reply(401, { message: "401: Unauthorized", code: 0 });
-        return;
-      }
-      if (method === "GET" && pathname === "/api/v9/users/@me") {
-        reply(200, {
-          id: "155555555555555555",
-          username: "deco_buyer",
-          global_name: "Deco Buyer",
-        });
-        return;
-      }
-      if (
-        method === "GET" &&
-        pathname === "/api/v9/users/@me/billing/payment-sources"
-      ) {
-        reply(200, [
-          {
-            id: "333333333333333333",
-            type: 1,
-            brand: "mastercard",
-            last_4: "4444",
-            expires_month: 1,
-            expires_year: 2029,
-            default: false,
-            invalid: false,
-          },
-          {
-            id: PAYMENT_SOURCE_ID,
-            type: 1,
-            brand: "visa",
-            last_4: "4242",
-            expires_month: 12,
-            expires_year: 2028,
-            default: true,
-            invalid: false,
-          },
-        ]);
-        return;
-      }
-      const purchaseMatch = /^\/api\/v9\/store\/skus\/([^/]+)\/purchase$/.exec(
-        pathname,
-      );
-      if (method === "POST" && purchaseMatch) {
-        let body: Record<string, unknown> = {};
-        try {
-          body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
-        } catch {
-          body = {};
-        }
-        discordPurchaseRequests.push({
-          skuId: purchaseMatch[1]!,
-          authorization,
-          body,
-        });
-        reply(200, {
-          entitlements: [{ id: "ent-1", sku_id: purchaseMatch[1]! }],
-          gift_code: GIFT_CODE,
-        });
-        return;
-      }
-    }
-
+    void raw;
     reply(404, { message: "Unknown mock route" });
   });
 });
+
+/** Simulates the MEmu worker claiming and delivering a gift link. */
+async function deliverViaWorker(orderId: string, giftCode = GIFT_CODE): Promise<void> {
+  const { heartbeatWorker, deliverWorkerOrder } = await import("../src/lib/worker");
+  await heartbeatWorker({
+    workerId: "live-test-worker",
+    status: "busy",
+    currentOrderId: orderId,
+    claim: false,
+  });
+  await deliverWorkerOrder({
+    workerId: "live-test-worker",
+    orderId,
+    deliveryPayload: `https://discord.com/gifts/${giftCode}`,
+    note: "Delivered by test worker",
+  });
+}
 
 const txid = () => "c3" + randomBytes(31).toString("hex");
 
@@ -280,21 +218,13 @@ async function main(): Promise<void> {
   const { expireStaleOrders, createOrder } = await import("../src/lib/orders");
   const { toPublicOrderDTO } = await import("../src/lib/serializers");
   const { safeDecryptDeliveryPayload } = await import("../src/lib/crypto");
-  const {
-    DiscordAccountError,
-    getDiscordAccount,
-    listDiscordPaymentSources,
-  } = await import("../src/lib/discord/account-client");
   const { getFulfillmentAdapterName } = await import("../src/lib/fulfillment");
 
   const savedSettingsRow = await prisma.appSetting.findUnique({
     where: { key: RUNTIME_SETTINGS_KEY },
   });
-  const savedPurchaseTokenRow = await prisma.appSetting.findUnique({
-    where: { key: PURCHASE_TOKEN_KEY },
-  });
   await prisma.appSetting.deleteMany({
-    where: { key: { in: [RUNTIME_SETTINGS_KEY, PURCHASE_TOKEN_KEY] } },
+    where: { key: { in: [RUNTIME_SETTINGS_KEY] } },
   });
 
   const wallet = makeLtcBech32Address();
@@ -338,7 +268,7 @@ async function main(): Promise<void> {
       "defaults stay sandbox + manual queue without saved settings",
       before.settings.paymentMode === "sandbox" &&
         before.settings.fulfillmentAdapter === "manual_queue" &&
-        before.discordToken.source === "none",
+        before.smtp.source === "none",
       JSON.stringify(before.settings),
     );
 
@@ -373,19 +303,14 @@ async function main(): Promise<void> {
       "ltcManualRate",
     );
     await expectSettingsError(
-      "invalid currency rejected",
-      { discordPaymentCurrency: "dollars" },
-      "discordPaymentCurrency",
-    );
-    await expectSettingsError(
-      "invalid purchase token rejected",
-      { discordPurchaseToken: "not-a-uuid" },
-      "discordPurchaseToken",
+      "smtp mode rejects a missing host/password without saving",
+      { notificationProvider: "smtp", smtpHost: "", smtpUser: "" },
+      "smtpHost",
     );
     const afterInvalid = await prisma.appSetting.findUnique({ where: { key: RUNTIME_SETTINGS_KEY } });
     check("rejected updates write nothing", afterInvalid === null);
 
-    console.log("\n[4] Save live + Discord gift settings");
+    console.log("\n[4] Save live + MEmu worker settings");
     const saved = await settingsModule.updateRuntimeSettings({
       paymentMode: "live",
       ltcWalletAddress: wallet.toUpperCase(),
@@ -394,21 +319,13 @@ async function main(): Promise<void> {
       ltcRateMarginPercent: "2",
       ltcRateUrl: `${mockBase}/rate`,
       ltcEsploraUrl: `${mockBase}/esplora/`,
-      fulfillmentAdapter: "discord_gift",
-      discordAccountToken: ACCOUNT_TOKEN,
-      discordPaymentSourceId: PAYMENT_SOURCE_ID,
-      discordPaymentCurrency: "USD",
-      discordPaymentCountryCode: "us",
-      discordPurchaseToken: "",
-      discordApiBaseUrl: `${mockBase}/api/v9/`,
+      fulfillmentAdapter: "memu_worker",
     });
     check(
       "saved settings return browser-safe DTO",
       saved.settings.paymentMode === "live" &&
         saved.settings.ltcWalletAddress === wallet &&
-        saved.settings.fulfillmentAdapter === "discord_gift" &&
-        saved.settings.discordPaymentCurrency === "usd" &&
-        saved.settings.discordPaymentCountryCode === "US",
+        saved.settings.fulfillmentAdapter === "memu_worker",
       JSON.stringify(saved.settings),
     );
     check(
@@ -419,34 +336,23 @@ async function main(): Promise<void> {
       JSON.stringify(saved.ltcWallet) + " " + JSON.stringify(saved.issues),
     );
     check(
-      "token reported as saved preview, never exposed",
-      saved.discordToken.configured &&
-        saved.discordToken.source === "saved" &&
-        saved.discordToken.preview === `••••${ACCOUNT_TOKEN.slice(-4)}` &&
-        !JSON.stringify(saved).includes(ACCOUNT_TOKEN),
-      JSON.stringify(saved.discordToken),
+      "no legacy Discord token/card fields leak into the settings snapshot",
+      !JSON.stringify(saved).includes("discordToken") &&
+        !JSON.stringify(saved).includes("discordAccountToken") &&
+        !JSON.stringify(saved).includes("discordPaymentSourceId"),
     );
-    check("discordReady true when token + source + currency set", saved.discordReady === true);
     check(
       "URLs normalized without trailing slash",
-      saved.settings.ltcEsploraUrl === `${mockBase}/esplora` &&
-        saved.settings.discordApiBaseUrl === `${mockBase}/api/v9`,
-      `${saved.settings.ltcEsploraUrl} | ${saved.settings.discordApiBaseUrl}`,
-    );
-    const storedRow = await prisma.appSetting.findUnique({ where: { key: RUNTIME_SETTINGS_KEY } });
-    check(
-      "token stored encrypted at rest (not plaintext in AppSetting)",
-      Boolean(storedRow?.value) &&
-        !storedRow!.value.includes(ACCOUNT_TOKEN) &&
-        storedRow!.value.includes("discordAccountTokenEnc"),
+      saved.settings.ltcEsploraUrl === `${mockBase}/esplora`,
+      saved.settings.ltcEsploraUrl,
     );
 
     console.log("\n[5] Live payment provider + order creation");
     const provider = await getPaymentProvider();
     check("live settings resolve LivePaymentProvider", provider.name === "live" && provider.mode === "live");
     check(
-      "discord_gift adapter resolves from saved settings",
-      (await getFulfillmentAdapterName()) === "discord_gift",
+      "memu_worker adapter resolves from saved settings",
+      (await getFulfillmentAdapterName()) === "memu_worker",
     );
 
     const rateWithMargin = applyRateMarginPercent("100.00", "2"); // 102.00
@@ -502,40 +408,7 @@ async function main(): Promise<void> {
       String(sandboxError),
     );
 
-    console.log("\n[6] Discord account check (mock API)");
-    const account = await getDiscordAccount(ACCOUNT_TOKEN, `${mockBase}/api/v9`);
-    check(
-      "account profile parsed from /users/@me",
-      account.id === "155555555555555555" &&
-        account.username === "deco_buyer" &&
-        account.globalName === "Deco Buyer",
-      JSON.stringify(account),
-    );
-    const sources = await listDiscordPaymentSources(ACCOUNT_TOKEN, `${mockBase}/api/v9`);
-    check(
-      "saved cards listed with default first and safe labels",
-      sources.length === 2 &&
-        sources[0]?.id === PAYMENT_SOURCE_ID &&
-        sources[0]?.isDefault === true &&
-        sources[0]?.label === "Visa · •••• 4242 · exp 12/2028" &&
-        !JSON.stringify(sources).includes(ACCOUNT_TOKEN),
-      JSON.stringify(sources),
-    );
-    let badTokenError: unknown = null;
-    try {
-      await getDiscordAccount("wrong-token-value", `${mockBase}/api/v9`);
-    } catch (error) {
-      badTokenError = error;
-    }
-    check(
-      "rejected token surfaces a readable 401 error",
-      badTokenError instanceof DiscordAccountError &&
-        badTokenError.httpStatus === 401 &&
-        badTokenError.message.includes("401"),
-      String(badTokenError),
-    );
-
-    console.log("\n[7] Wallet watcher: empty wallet + receive exact payment (0 conf)");
+    console.log("\n[6] Wallet watcher: empty wallet + receive exact payment (0 conf)");
     const emptyPass = await runLiveWatcher();
     check(
       "watcher runs live, sees no receipts yet",
@@ -576,9 +449,7 @@ async function main(): Promise<void> {
         order1After.receivedLtcAmount.toFixed(8) === order1.expectedLtcAmount.toFixed(8),
       JSON.stringify({ status: order1After.status, txid: order1After.txid, conf: order1After.confirmations }),
     );
-    check("no Discord purchase yet while confirming", discordPurchaseRequests.length === 0);
-
-    console.log("\n[8] Wrong amount is unmatched; second payment hits order2 only");
+    console.log("\n[7] Wrong amount is unmatched; second payment hits order2 only");
     const txWrongId = txid();
     const txWrong: MockTx = {
       txid: txWrongId,
@@ -633,23 +504,39 @@ async function main(): Promise<void> {
       JSON.stringify(passDuplicate),
     );
 
-    console.log("\n[9] Confirmations reach threshold -> automatic Discord gift purchase");
+    console.log("\n[8] Confirmations reach threshold -> queued for MEmu worker");
     tx2.status = { confirmed: true, block_height: tipHeight - 1 }; // 2 confirmations
     const pass2Confirm = await runLiveWatcher();
     check(
-      "2nd confirmation triggers payment confirmed + fulfillment",
+      "2nd confirmation triggers payment confirmed + fulfillment queue",
       pass2Confirm.ran && pass2Confirm.credited === 0 && pass2Confirm.errors === 0,
       JSON.stringify(pass2Confirm),
     );
-    const order2Delivered = await prisma.order.findUniqueOrThrow({
+    const order2Queued = await prisma.order.findUniqueOrThrow({
       where: { id: order2.id },
-      include: {
-        logs: { orderBy: { createdAt: "asc" } },
-        purchaseAttempts: { orderBy: { createdAt: "desc" } },
-      },
+      include: { logs: { orderBy: { createdAt: "asc" } } },
     });
     check(
-      "order2 delivered with encrypted payload (not plaintext on disk)",
+      "order2 stays pending_fulfillment for the MEmu worker",
+      order2Queued.status === "pending_fulfillment" &&
+        order2Queued.deliveryPayload === null,
+      JSON.stringify({ status: order2Queued.status }),
+    );
+    check(
+      "fulfillment logs include payment_detected, payment_confirmed, fulfillment_queued",
+      ["payment_detected", "payment_confirmed", "fulfillment_queued"].every((action) =>
+        order2Queued.logs.some((log) => log.action === action),
+      ),
+      order2Queued.logs.map((log) => log.action).join(","),
+    );
+
+    await deliverViaWorker(order2.id);
+    const order2Delivered = await prisma.order.findUniqueOrThrow({
+      where: { id: order2.id },
+      include: { logs: { orderBy: { createdAt: "asc" } } },
+    });
+    check(
+      "worker delivery stores encrypted payload (not plaintext on disk)",
       order2Delivered.status === "delivered" &&
         Boolean(order2Delivered.deliveredAt) &&
         Boolean(order2Delivered.deliveryPayload) &&
@@ -673,69 +560,31 @@ async function main(): Promise<void> {
       JSON.stringify({ status: publicDTO2.status, payload: publicDTO2.deliveryPayload }),
     );
     check(
-      "purchase attempt recorded succeeded with gift code/url",
-      order2Delivered.purchaseAttempts.length === 1 &&
-        order2Delivered.purchaseAttempts[0]?.status === "succeeded" &&
-        order2Delivered.purchaseAttempts[0]?.giftCode === GIFT_CODE &&
-        order2Delivered.purchaseAttempts[0]?.giftUrl === `https://discord.com/gifts/${GIFT_CODE}` &&
-        order2Delivered.purchaseAttempts[0]?.skuId === DOOM_SKU,
-      JSON.stringify(order2Delivered.purchaseAttempts[0]),
-    );
-    check(
-      "fulfillment logs include payment_detected, payment_confirmed, adapter_delivered",
-      ["payment_detected", "payment_confirmed", "adapter_delivered"].every((action) =>
-        order2Delivered.logs.some((log) => log.action === action),
-      ),
+      "worker delivery log appended",
+      order2Delivered.logs.some((log) => log.action === "worker_delivery"),
       order2Delivered.logs.map((log) => log.action).join(","),
     );
-    const firstReq = discordPurchaseRequests[0];
-    check(
-      "Discord request: POST /store/skus/<sku>/purchase with saved token",
-      discordPurchaseRequests.length === 1 &&
-        firstReq?.skuId === DOOM_SKU &&
-        firstReq?.authorization === ACCOUNT_TOKEN,
-      JSON.stringify(firstReq),
-    );
-    check(
-      "purchase body: gift=true, selected card, currency, country, UUIDv4 tokens",
-      firstReq?.body.gift === true &&
-        firstReq.body.payment_source_id === PAYMENT_SOURCE_ID &&
-        firstReq.body.currency === "usd" &&
-        firstReq.body.country_code === "US" &&
-        UUID_V4.test(String(firstReq.body.purchase_token)) &&
-        UUID_V4.test(String(firstReq.body.load_id)),
-      JSON.stringify(firstReq?.body),
-    );
 
-    console.log("\n[10] Order1 confirmations progress + second purchase reuses purchase_token");
+    console.log("\n[9] Order1 confirmations progress + worker delivery");
     tx1.status = { confirmed: true, block_height: tipHeight - 1 }; // 2 confirmations
     const pass1Confirm = await runLiveWatcher();
     check("watcher pass completes without errors", pass1Confirm.ran && pass1Confirm.errors === 0, JSON.stringify(pass1Confirm));
-    const order1Delivered = await prisma.order.findUniqueOrThrow({
-      where: { id: order1.id },
-      include: { purchaseAttempts: { orderBy: { createdAt: "desc" } } },
-    });
+    const order1Queued = await prisma.order.findUniqueOrThrow({ where: { id: order1.id } });
+    check(
+      "order1 queued for MEmu worker after 2nd confirmation",
+      order1Queued.status === "pending_fulfillment",
+      order1Queued.status,
+    );
+    await deliverViaWorker(order1.id);
+    const order1Delivered = await prisma.order.findUniqueOrThrow({ where: { id: order1.id } });
     check(
       "order1 delivered with gift link",
       order1Delivered.status === "delivered" &&
         safeDecryptDeliveryPayload(order1Delivered.deliveryPayload) === `https://discord.com/gifts/${GIFT_CODE}`,
       JSON.stringify({ status: order1Delivered.status }),
     );
-    const secondReq = discordPurchaseRequests[1];
-    check(
-      "second order pays a distinct load_id with the same persisted purchase_token",
-      discordPurchaseRequests.length === 2 &&
-        secondReq?.body.purchase_token === firstReq?.body.purchase_token &&
-        secondReq?.body.load_id !== firstReq?.body.load_id &&
-        secondReq?.body.payment_source_id === PAYMENT_SOURCE_ID,
-      JSON.stringify(secondReq?.body),
-    );
-    check(
-      "payment client purchase_token persisted in AppSetting",
-      Boolean((await prisma.appSetting.findUnique({ where: { key: PURCHASE_TOKEN_KEY } }))?.value.includes(String(firstReq?.body.purchase_token))),
-    );
 
-    console.log("\n[11] Confirming follow-up when tx drops out of recent address history");
+    console.log("\n[10] Confirming follow-up when tx drops out of recent address history");
     const order3 = await createOrder({ skuId: DOOM_SKU, buyerEmail: "live-3@example.com" });
     createdOrderIds.push(order3.id);
     const sats3 = ltcToSats(order3.expectedLtcAmount.toFixed(8))!;
@@ -759,16 +608,22 @@ async function main(): Promise<void> {
         pass3Confirm.errors === 0,
       JSON.stringify(pass3Confirm),
     );
+    const order3Queued = await prisma.order.findUniqueOrThrow({ where: { id: order3.id } });
+    check(
+      "order3 queued through the confirmation follow-up path",
+      order3Queued.status === "pending_fulfillment",
+      order3Queued.status,
+    );
+    await deliverViaWorker(order3.id);
     const order3Delivered = await prisma.order.findUniqueOrThrow({ where: { id: order3.id } });
     check(
       "order3 delivered through the confirmation follow-up path",
       order3Delivered.status === "delivered" &&
-        safeDecryptDeliveryPayload(order3Delivered.deliveryPayload) === `https://discord.com/gifts/${GIFT_CODE}` &&
-        discordPurchaseRequests.length === 3,
-      JSON.stringify({ status: order3Delivered.status, requests: discordPurchaseRequests.length }),
+        safeDecryptDeliveryPayload(order3Delivered.deliveryPayload) === `https://discord.com/gifts/${GIFT_CODE}`,
+      JSON.stringify({ status: order3Delivered.status }),
     );
 
-    console.log("\n[12] Late live payment to an expired quote still credits + delivers");
+    console.log("\n[11] Late live payment to an expired quote still credits + queues");
     const order4 = await createOrder({ skuId: DOOM_SKU, buyerEmail: "live-4@example.com" });
     createdOrderIds.push(order4.id);
     await prisma.order.update({
@@ -790,15 +645,23 @@ async function main(): Promise<void> {
       vout: [{ scriptpubkey_address: wallet, value: Number(sats4) }],
     });
     const pass4 = await runLiveWatcher();
-    const order4After = await prisma.order.findUniqueOrThrow({ where: { id: order4.id }, include: { logs: true } });
+    const order4Queued = await prisma.order.findUniqueOrThrow({ where: { id: order4.id }, include: { logs: true } });
     check(
-      "late payment re-opens expired order, credits it and delivers the gift link",
+      "late payment re-opens expired order, credits it and queues the MEmu worker",
       pass4.errors === 0 &&
-        order4After.status === "delivered" &&
-        order4After.txid === tx4Id &&
-        safeDecryptDeliveryPayload(order4After.deliveryPayload) === `https://discord.com/gifts/${GIFT_CODE}` &&
-        order4After.logs.some((log) => log.action === "late_payment_accepted"),
-      JSON.stringify({ pass4, status: order4After.status, txid: order4After.txid }),
+        order4Queued.status === "pending_fulfillment" &&
+        order4Queued.txid === tx4Id &&
+        order4Queued.logs.some((log) => log.action === "late_payment_accepted") &&
+        order4Queued.logs.some((log) => log.action === "fulfillment_queued"),
+      JSON.stringify({ pass4, status: order4Queued.status, txid: order4Queued.txid }),
+    );
+    await deliverViaWorker(order4.id);
+    const order4After = await prisma.order.findUniqueOrThrow({ where: { id: order4.id } });
+    check(
+      "late payment order delivers the gift link through the worker",
+      order4After.status === "delivered" &&
+        safeDecryptDeliveryPayload(order4After.deliveryPayload) === `https://discord.com/gifts/${GIFT_CODE}`,
+      JSON.stringify({ status: order4After.status }),
     );
 
     console.log(`\nResult: ${passed}/${checks} passed, ${failed} failed`);
@@ -808,16 +671,11 @@ async function main(): Promise<void> {
       await prisma.order.deleteMany({ where: { id: { in: createdOrderIds } } });
     }
     await prisma.appSetting.deleteMany({
-      where: { key: { in: [RUNTIME_SETTINGS_KEY, PURCHASE_TOKEN_KEY] } },
+      where: { key: { in: [RUNTIME_SETTINGS_KEY] } },
     });
     if (savedSettingsRow) {
       await prisma.appSetting.create({
         data: { key: savedSettingsRow.key, value: savedSettingsRow.value },
-      });
-    }
-    if (savedPurchaseTokenRow) {
-      await prisma.appSetting.create({
-        data: { key: savedPurchaseTokenRow.key, value: savedPurchaseTokenRow.value },
       });
     }
     await prisma.$disconnect();

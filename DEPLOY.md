@@ -19,7 +19,7 @@ Python uiautomator2 worker ──► MEmu Play VM #0 (ADB 127.0.0.1:21503) ─�
 
 - App, Postgres and SHKeeper are published on `127.0.0.1` only — never on the public interface. RDP 3389 stays restricted to trusted IPs.
 - Ingress is either outbound `cloudflared` (no inbound ports, works behind CGNAT) or a local TLS reverse proxy targeting `127.0.0.1:3000`.
-- Existing checkout, `/order/[id]` live polling, `/api/webhooks/ltc` idempotency, Discord gift adapter, operator console and embedded watcher (`EMBEDDED_WORKER=true`) are unchanged.
+- Existing checkout, `/order/[id]` live polling, `/api/webhooks/ltc` idempotency, MEmu/Google Play worker fulfillment, operator console and embedded watcher (`EMBEDDED_WORKER=true`) are unchanged.
 
 ---
 
@@ -109,7 +109,7 @@ Minimum values to set:
 | `PAYMENT_PROVIDER_FALLBACK` | Optional `shkeeper` or `nowpayments` tried when the primary quote fails. |
 | `SHKEEPER_URL` / `SHKEEPER_API_KEY` / `SHKEEPER_WEBHOOK_SECRET` | Self-hosted gateway config (see §2). |
 | `NOWPAYMENTS_API_KEY` / `NOWPAYMENTS_IPN_SECRET` | Hosted fallback gateway config. |
-| `FULFILLMENT_ADAPTER` | `manual_queue` for the MEmu worker queue (default), or `discord_gift` for API fulfillment. |
+| `FULFILLMENT_ADAPTER` | `manual_queue` (default) or `memu_worker` for the Python MEmu/Google Play worker. Legacy `discord_gift` maps to `memu_worker`. |
 | `MAX_CONCURRENT_MEMU` / `SCREENSHOT_RETENTION_DAYS` | 1 / 7 on the 12 GB RDP (worker `.env` mirrors these). |
 
 `prisma/schema.prisma` remains SQLite for zero-config local development; `prisma/schema.postgresql.prisma` is the identical PostgreSQL schema used by Docker/RDP. `scripts/seed-if-empty.ts` seeds only when `ShopItem` is empty so restarts never overwrite operator price edits, hidden flags or orders. `POSTGRES_PASSWORD` must be URL-safe or percent-encoded in `DATABASE_URL` for bare-metal runs.
@@ -327,7 +327,8 @@ Caddy obtains/renews Let's Encrypt once DNS points to the host and 80/443 are op
 
 1. Install MEmu Play, create/open VM #0, install the Discord Android APK and log into the dedicated purchasing account.
 2. Confirm `adb connect 127.0.0.1:21503`, `adb devices` shows `127.0.0.1:21503 device`. ADB ports (21503/5555/5037) stay localhost-only — never expose them through firewall/router.
-3. Disable lock screen, animations and auto-updates; keep the VM rendered in the active desktop session. Pin a stable Discord version; UI updates may need `worker/selectors.json` tuning.
+3. Sign in to Google Play Store on the emulator and add the payment method to charge (the worker taps through the Google Play purchase sheet).
+4. Disable lock screen, animations and auto-updates; keep the VM rendered in the active desktop session. Pin a stable Discord version; UI updates may need `worker/selectors.json` tuning.
 
 ### One-shot host preparation (batch)
 

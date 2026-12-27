@@ -142,25 +142,28 @@ underneath it.
   edit any collectible's USD price, clear overrides, hide/show items, and edit
   tier price rules.
 - `/admin/settings`: enter the real LTC wallet address, choose sandbox vs live
-  LTC, pick live auto/fixed rate (+ margin), enter the Discord account token,
-  load the account's saved cards and pick the payment source, switch between
-  manual queue and **Automatic Discord gift**, and configure **Email receipts
-  (Gmail)**: enter your Gmail address + 16-character Google app password (spaces
-  fine), test it with “Send test email”, and switch between console log and
-  Gmail SMTP. Values are saved server-side in `AppSetting` and override `.env`
-  defaults immediately; the Discord token and Gmail app password are stored
-  AES-256-GCM encrypted and never sent back to the browser.
+  LTC, pick live auto/fixed rate (+ margin), switch between manual queue and
+  **MEmu worker (Google Play)** fulfillment, and configure buyer emails through
+  **Hostinger SMTP** (host `smtp.hostinger.com`, port `465` SSL/TLS or `587`
+  STARTTLS, mailbox email + password / 16-character app password) or Gmail.
+  Values are saved server-side in `AppSetting` and override `.env` defaults
+  immediately; SMTP and Gmail passwords are stored AES-256-GCM encrypted and
+  never sent back to the browser. Each email mode has a **Send test email**
+  button.
 
-### Automated Discord gift fulfillment (`discord_gift`)
+### Automated Discord gift fulfillment (MEmu + Google Play)
 
-When `FULFILLMENT_ADAPTER=discord_gift`, a paid order triggers an automatic
-purchase of the exact collectible SKU as a gift using the configured Discord
-account + saved payment source. The gift link
-`https://discord.com/gifts/<gift_code>` is stored encrypted and delivered to
-the buyer (order page + receipt notification).
+When `FULFILLMENT_ADAPTER=memu_worker` (or **MEmu worker** is selected in
+`/admin/settings`), confirmed payments queue orders as `pending_fulfillment`.
+The Python worker on the Windows RDP host (`worker/main.py`) claims each order
+through the heartbeat lease API, drives the Discord Android app in MEmu Play,
+pays through the Google Play purchase sheet, extracts the
+`https://discord.com/gifts/<gift_code>` link, and posts it back to the worker
+deliver endpoint. The link is stored encrypted, shown on the order page, and
+emailed to the buyer through the configured SMTP provider.
 
-See [Automatic Discord gift fulfillment](#automatic-discord-gift-fulfillment)
-below for the exact flow, configuration, and failure handling.
+The shop no longer stores Discord user account tokens or Discord saved-card
+details. The legacy `discord_gift` adapter value maps to `memu_worker`.
 
 ---
 
@@ -191,10 +194,10 @@ npm run dev             # http://localhost:3000
 
 Then open `http://localhost:3000/admin/login`, sign in with the
 `ADMIN_USERNAME` / `ADMIN_PASSWORD` from `.env`, and go to **Settings** to enter
-your real LTC wallet, Discord account token and saved card, choose **Live LTC**
-and **Automatic Discord gift**, and save. Start buying from the storefront —
-paid orders are detected on-chain and delivered the Discord gift link on the
-order page.
+your real LTC wallet, choose **Live LTC** and **MEmu worker (Google Play)**,
+configure **Hostinger SMTP** for buyer emails, and save. Start buying from the
+storefront — paid orders are detected on-chain, queued for the MEmu worker, and
+the extracted Discord gift link is shown on the order page and emailed.
 
 Production-style local run:
 
@@ -218,9 +221,9 @@ Useful scripts:
 | `npm run worker` | Background maintenance loop (expiry + paid recovery) |
 | `npm run worker -- --once` | Single maintenance pass |
 | `npm run smoke` | End-to-end HTTP smoke test (requires a running server) |
-| `npm run gift:test` | Discord gift adapter test against a local mock API |
-| `npm run live:test` | Live LTC + wallet watcher + Discord gift purchase test against local mock APIs |
-| `npm run gmail:test` | Gmail receipts test (settings, encryption, buyer emails via json transport) |
+| `npm run gift:test` | MEmu queue, worker lease/hold/requeue/deliver test |
+| `npm run live:test` | Live LTC + wallet watcher + MEmu worker queue test against local mock APIs |
+| `npm run gmail:test` | SMTP/Gmail receipts test (settings, encryption, buyer emails via json transport) |
 | `npm run catalog:test` | Automatic catalogue sync test (additive inserts, status, schedule, failures via stubbed fetch) |
 | `npm run bot` | Run the Discord bot |
 | `npm run bot:register` | Register bot slash commands |
@@ -272,20 +275,26 @@ All secrets are read server-side from `.env`; `.env` is git-ignored and
 | `QUOTE_TTL_MINUTES` | Quote window in minutes (default `15`). |
 | `LTC_REQUIRED_CONFIRMATIONS` | Confirmations needed before delivery (default `2`). |
 | `LTC_WEBHOOK_SECRET` | Shared secret for `x-webhook-secret` on `POST /api/webhooks/ltc`. |
-| `FULFILLMENT_ADAPTER` | Default fulfillment: `manual_queue` or `discord_gift`. Overridden by `/admin/settings`. |
+| `FULFILLMENT_ADAPTER` | Default fulfillment: `manual_queue` or `memu_worker` (legacy `discord_gift` maps to `memu_worker`). Overridden by `/admin/settings`. |
 | `EMBEDDED_WORKER` | `true` (default) runs the background worker inside the Next.js server; `false` disables it. |
 
-### Automatic Discord gift purchase (`FULFILLMENT_ADAPTER=discord_gift`)
+### MEmu + Google Play fulfillment (`FULFILLMENT_ADAPTER=memu_worker`)
 
-| Variable | Description |
-| --- | --- |
-| `DISCORD_ACCOUNT_TOKEN` | User-account token for the dedicated Discord purchasing account. Server-only; can also be saved encrypted from `/admin/settings`. |
-| `DISCORD_PAYMENT_SOURCE_ID` | Snowflake id of the saved payment source (card) on that account. |
-| `DISCORD_PAYMENT_CURRENCY` | Lower-cased ISO 4217 currency (default `usd`). |
-| `DISCORD_PAYMENT_COUNTRY_CODE` | Optional ISO 3166-1 alpha-2 country code (e.g. `US`). |
-| `DISCORD_PURCHASE_TOKEN` | Optional fixed payment-client UUIDv4; when empty one is generated once, persisted in `AppSetting`, reused and rotated before its 60-day expiry. |
-| `DISCORD_API_BASE_URL` | Default `https://discord.com/api/v9`. |
-| `DISCORD_PURCHASE_TIMEOUT_MS` | Outbound request timeout (default `25000`). |
+The Next.js app queues paid orders; the Python worker and MEmu emulator perform
+the purchase and report back. Worker credentials live only in `worker/.env`.
+
+| Variable | Where | Description |
+| --- | --- | --- |
+| `FULFILLMENT_ADAPTER` | app `.env` / `/admin/settings` | `manual_queue` (default) or `memu_worker`. Legacy `discord_gift` maps to `memu_worker`. |
+| `WORKER_LEASE_SECONDS` | app `.env` | Worker lease duration (default 90s). |
+| `API_BASE_URL` | `worker/.env` | Shop API origin, e.g. `http://127.0.0.1:3000`. |
+| `ADMIN_API_KEY` / `WORKER_HMAC_SECRET` | both | Shared admin/worker auth; HMAC is optional. |
+| `MEMU_ADDR`, `MEMUC_PATH`, `ADB_PATH` | `worker/.env` | MEmu instance ADB endpoint and tool paths. |
+| `DISCORD_PACKAGE` | `worker/.env` | Discord Android package (default `com.discord`). |
+| `GOOGLE_PLAY_PACKAGE` | `worker/.env` | Google Play Store package (default `com.android.vending`). |
+| `GOOGLE_PLAY_PASSWORD` | `worker/.env` | Optional Google account password/PIN when the Play purchase sheet asks for it. Leave empty to hold the order for manual approval. |
+| `DRY_RUN` | `worker/.env` / `--dry-run` | Stop before the final purchase tap, hold with screenshot, never deliver. |
+| `SELECTORS_FILE` | `worker/.env` | Editable selector pack (default `worker/selectors.json`). |
 
 ### Notifications & worker
 
@@ -342,8 +351,8 @@ can carry an optional display `label` (e.g. a local-currency label).
    - **Detect tx** records the txid with `requiredConfirmations - 1`
      confirmations → order becomes `confirming`.
    - **Confirm tx** pushes confirmations to the threshold → order becomes
-     `paid`, enters fulfillment (`pending_fulfillment` or delivered
-     immediately with `discord_gift`), and notifications are sent.
+     `paid`, enters fulfillment (`pending_fulfillment` for the MEmu worker or
+     manual queue), and notifications are sent.
 4. The operator console and order page both update automatically.
 
 ### Payment webhook
@@ -391,12 +400,15 @@ Open **/admin/settings** (signed-in operator) and set up the two cards:
    - Click **Test wallet & rate** to confirm the address, current rate and the
      Esplora chain endpoint (default `https://litecoinspace.org/api`), then
      **Save settings**.
-2. **Discord gift automation**
-   - Paste the user-account token of the purchasing account (the account with
-     your card saved), click **Test token & load saved cards**, pick the saved
-     card, choose **Automatic Discord gift**, and save. The card must already
-     exist on the Discord account (add it in Discord → User Settings → Billing
-     → Payment Methods); the page lists cards by brand/last 4 only.
+2. **MEmu worker + Hostinger SMTP**
+   - Choose **MEmu worker (Google Play)** in `/admin/settings` so paid orders
+     queue as `pending_fulfillment`. The Python worker on the RDP/MEmu host
+     claims them, buys the Discord gift through Google Play, and reports the
+     extracted gift link back.
+   - Choose **Hostinger SMTP**, pick the `smtp.hostinger.com:465` SSL/TLS or
+     `:587` STARTTLS preset, enter the full Hostinger mailbox address and its
+     password (16-character app password works), save, and click **Send test
+     email**. No Discord user token or card is stored by the shop.
 3. How live orders are matched
    - Every live order uses your wallet address and gets a unique exact amount
      (quote converted to sats + a 1–9,999 sat tag). The watcher matches
@@ -410,10 +422,10 @@ Open **/admin/settings** (signed-in operator) and set up the two cards:
      `/api/webhooks/ltc` with `x-webhook-secret`.
 
 If you prefer configuration files, the same values can be provided through
-`PAYMENT_PROVIDER=live`, `LTC_WALLET_ADDRESS`, `LTC_RATE_MODE`,
-`LTC_MANUAL_USD_RATE`, `LTC_RATE_MARGIN_PERCENT`, `LTC_RATE_API_URL`,
-`LTC_ESPLORA_URL`, `DISCORD_ACCOUNT_TOKEN`, `DISCORD_PAYMENT_SOURCE_ID`, etc.;
-saved settings take precedence over env defaults.
+`PAYMENT_PROVIDER=live`, `LTC_WALLET_ADDRESS`, `LTC_RATE_MODE`, `LTC_MANUAL_USD_RATE`,
+`LTC_RATE_MARGIN_PERCENT`, `LTC_RATE_API_URL`, `LTC_ESPLORA_URL`,
+`FULFILLMENT_ADAPTER=memu_worker`, and the `SMTP_*` variables; saved `/admin/settings`
+values take precedence over env defaults.
 
 ---
 
@@ -431,15 +443,16 @@ saved settings take precedence over env defaults.
     paste a delivery link/code (optional) and operator note → order becomes
     `delivered`, payload is AES-256-GCM encrypted at rest, receipt sent, buyer
     page reveals it on its next poll.
-  - **Discord gift purchase** panel: shows every purchase attempt (status, SKU,
-    load id, HTTP status, Discord error code/message, payment id, redirect URL,
-    gift URL) and a **Retry Discord purchase** button for orders in
-    `pending_fulfillment`.
+  - **MEmu worker fulfillment** panel: for `memu_worker` orders the panel
+    explains the automated queue and shows a **Requeue for MEmu worker** button
+    for `pending_fulfillment` orders. The requeue records a
+    `fulfillment_retry_requested` log that clears the worker's local hold
+    cooldown so the next heartbeat re-claims the order.
 - **Pricing**: `/admin/pricing` (described above).
-- **Settings**: `/admin/settings` (live LTC wallet, rate, Discord account token,
-  saved card / payment source, fulfillment mode, Gmail receipts and the
-  **Catalogue auto-fetch** card with last/next check and **Check for new decos
-  now**).
+- **Settings**: `/admin/settings` (live LTC wallet, rate, fulfillment mode
+  `manual_queue` / `memu_worker`, Hostinger SMTP or Gmail receipts with test
+  email buttons, and the **Catalogue auto-fetch** card with last/next check and
+  **Check for new decos now**).
 - **Admin APIs** accept either the signed session cookie (console) or the
   `x-admin-api-key` header / bearer token for `/api/admin/items*`,
   `/api/admin/price-rules`, `/api/admin/orders*`, `/api/admin/settings*`, and
@@ -447,87 +460,80 @@ saved settings take precedence over env defaults.
 
 ---
 
-## Automatic Discord gift fulfillment
+## MEmu + Google Play gift fulfillment
 
-`FULFILLMENT_ADAPTER=discord_gift` or the **Automatic Discord gift** toggle in
-`/admin/settings` selects `DiscordGiftAdapter`
-(`src/lib/fulfillment/discord-gift.ts`) instead of the built-in `manual_queue`
-adapter. The adapter reads the Discord account token, saved payment source,
-currency, country, API base URL and optional purchase token from the runtime
-settings (saved `/admin/settings` values override `.env`).
+`FULFILLMENT_ADAPTER=memu_worker` or the **MEmu worker (Google Play)** toggle in
+`/admin/settings` selects `MemuWorkerAdapter` (`src/lib/fulfillment/memu-worker.ts`).
+The adapter simply queues the order as `pending_fulfillment` with a
+`fulfillment_queued` log; the Python worker on the MEmu host performs the
+purchase.
 
 ### Flow
 
-1. LTC confirmations reach the threshold. `processLtcWebhook` marks the order
-   `paid` and calls `queueFulfillment(orderId)`.
-2. `queueFulfillment` atomically claims the order (`paid →
-   pending_fulfillment`) so duplicate webhooks/worker sweeps cannot run twice.
-3. The adapter loads/rotates the payment-client `purchase_token` (UUIDv4,
-   persisted in `AppSetting` under `discord.purchase_token`; env
-   `DISCORD_PURCHASE_TOKEN` overrides it) and creates a fresh `PurchaseAttempt`
-   with a new `load_id` UUID.
-4. It calls Discord's Store API:
-
-   ```http
-   POST https://discord.com/api/v9/store/skus/<skuId>/purchase
-   Authorization: <DISCORD_ACCOUNT_TOKEN>
-   Content-Type: application/json
-
-   {
-     "payment_source_id": "<DISCORD_PAYMENT_SOURCE_ID>",
-     "currency": "usd",
-     "gift": true,
-     "purchase_token": "<persisted UUIDv4>",
-     "load_id": "<fresh UUIDv4>",
-     "country_code": "US"
-   }
-   ```
-
-5. On success (`200` with `gift_code`), the attempt is marked `succeeded`, the
-   payload `https://discord.com/gifts/<gift_code>` is encrypted into
-   `Order.deliveryPayload`, the order becomes `delivered`, the buyer gets the
-   delivery receipt, and `/order/[id]` reveals the gift link.
-6. If no `gift_code` is returned, or Discord returns 5xx/network/timeout, the
-   attempt is marked `unknown` — the request may have reached Discord.
+1. LTC confirmations reach the threshold (or SHKeeper/NOWPayments confirms).
+   The payment processor marks the order `paid` and calls
+   `queueFulfillment(orderId)`.
+2. `queueFulfillment` atomically claims the order (`paid → pending_fulfillment`)
+   so duplicate webhooks/worker sweeps cannot queue it twice.
+3. The worker (`worker/main.py`) sends
+   `POST /api/admin/worker/heartbeat` with `claim: true`. The server leases the
+   oldest unleased `pending_fulfillment`/`paid` order to that worker.
+4. `worker/flow.py` drives the Discord Android app inside MEmu via
+   uiautomator2: search for the collectible, open the product page, choose
+   **Gift**, tap **Buy**, complete the **Google Play** purchase sheet (saved
+   payment method on the emulator; password/PIN from `GOOGLE_PLAY_PASSWORD` if
+   prompted; biometric prompts hold for manual approval), then read the
+   `discord.com/gifts/<code>` link from the success screen or the **Copy Link**
+   clipboard action.
+5. `POST /api/admin/worker/deliver` requires the caller's active lease, encrypts
+   the gift link into `Order.deliveryPayload`, marks the order `delivered`,
+   releases the lease, logs `worker_delivery`, and sends the delivery receipt
+   (Hostinger SMTP, Gmail or console).
+6. Any anomaly (login screen, missing selector, Play payment error, biometric
+   prompt, unreadable gift link, host backpressure timeout) sends
+   `POST /api/admin/worker/hold` with a reason and screenshot. The lease is
+   released, the order stays `pending_fulfillment`, and the worker skips it for
+   `HOLD_COOLDOWN_SECONDS`.
 
 ### Failure handling
 
-| Discord result | Attempt status | Meaning / operator action |
+| Condition | Worker action | Operator action |
 | --- | --- | --- |
-| `400` `code: 100056` | `failed` | Payment client needs email authorization. Click the link in the email Discord sent to the purchasing account, then **Retry Discord purchase**. |
-| `400` `code: 100057` (or `100047`) | `failed` | 3DS / payment confirmation required. Open `adyen_redirect_url` (shown as a link in the console), complete verification, then retry. |
-| `401` / other 4xx | `failed` | Token or payment source problem; fix env/config and retry. |
-| `429` | `failed` | Rate-limited; wait `retry_after` and retry. |
-| timeout / network / 5xx / missing `gift_code` | `unknown` | Outcome uncertain. Check the purchasing account's purchase history / gifts / entitlements in Discord, then tick the acknowledgement checkbox and retry. |
+| Discord login / registration screen | `hold` + screenshot | Log the Discord Android app into the buying account on MEmu. |
+| Selector/UI mismatch after a Discord update | `hold` + screenshot | Run `python worker/inspect_ui.py`, tune `worker/selectors.json`, then **Requeue for MEmu worker** in `/admin/orders`. |
+| Google Play payment declined / no payment method | `hold` + screenshot with error text | Fix the payment method or account state in Google Play Store on the emulator, then requeue. |
+| Google Play asks for password/PIN | Uses `GOOGLE_PLAY_PASSWORD` if set; otherwise `hold` | Set `GOOGLE_PLAY_PASSWORD` in `worker/.env` or complete the prompt manually. |
+| Google Play biometric prompt | `hold` + screenshot | Disable purchase confirmation for the account or approve manually, then requeue. |
+| Host overloaded / MEmu restarting / ADB offline | `paused` heartbeat + exponential backoff; active flow pauses clicks and holds after `PRESSURE_PAUSE_MAX_SECONDS` | Wait for recovery; inspect logs, screenshot and `meta.backpressure`. |
+| Purchase completed but no gift link read | `hold` with screenshot | Check Discord purchase history/gifts for the purchased gift link and deliver it manually if needed before requeueing. |
 
-- The order stays in `pending_fulfillment` after any failed/blocked attempt;
-  its order page keeps showing "Payment confirmed — preparing your delivery".
-- Every failure is recorded in `PurchaseAttempt` (visible in the console) and
-  in `FulfillmentLog` (`fulfillment_adapter_error`).
-- `POST /api/admin/orders/:id/retry` body `{ "allowUnknownOutcome": true }`
-  re-runs the adapter without ever re-crediting payment. A succeeded attempt
-  short-circuits any future call, and a recent `pending` attempt blocks
-  concurrent retries.
+- Every hold is recorded in `FulfillmentLog` (`worker_hold`) with the reason and
+  screenshot path under `worker/logs/screenshots/`.
+- `POST /api/admin/orders/:id/retry` records `fulfillment_retry_requested`; the
+  server ignores the worker's `skipOrderIds` entry for that order so the next
+  heartbeat re-claims it. Payment is never re-credited.
 - Operators can always fall back to manual delivery in the same console.
 
 ### Setup checklist
 
-1. Use a dedicated Discord account with the saved credit-card payment source
-   you want charged. Put its user token in `DISCORD_ACCOUNT_TOKEN` or paste it
-   in **Admin → Settings** (stored encrypted server-side, never returned to the
-   browser). Click **Test token & load saved cards** and select the card (or
-   paste `DISCORD_PAYMENT_SOURCE_ID` in env). If no card is listed, add the card
-   inside Discord (User Settings → Billing → Payment Methods) first.
-2. Choose **Automatic Discord gift** in `/admin/settings` (or set
-   `FULFILLMENT_ADAPTER=discord_gift`), `usd` currency and optional country code.
-3. Leave `DISCORD_PURCHASE_TOKEN` empty to auto-generate/persist the
-   payment-client UUID, or provide a fixed UUIDv4 of your own.
-4. Make sure each order's **selling** USD price exceeds your cost basis: the
-   buyer pays your mapped LTC price, while Discord charges the account's
-   official price for the SKU (plus any applicable tax).
-5. Test with `npm run gift:test` (mock Discord API, no real charges) and
-   `npm run live:test` (mock wallet/rate/Discord servers) before enabling on a
-   live deployment.
+1. On the RDP host, install MEmu Play, create VM #0, install the Discord
+   Android APK and sign in to the buying account; sign in to Google Play Store
+   and add the payment method to charge.
+2. Copy `worker/.env.example` to `worker/.env`; set `API_BASE_URL`,
+   `ADMIN_API_KEY`, `MEMU_ADDR`, and optionally `GOOGLE_PLAY_PASSWORD`.
+3. In `/admin/settings` choose **MEmu worker (Google Play)** and **Hostinger
+   SMTP**; save the mailbox settings and send a test email.
+4. Run `python worker/inspect_ui.py` to confirm selectors against the installed
+   Discord build, then `python worker/main.py --dry-run` on a test order. Confirm
+   the hold screenshot shows the final Buy step before tapping it.
+5. Start the live worker (`scripts/bootstrap-rdp.ps1` or `python worker/main.py`)
+   and verify one real order end to end.
+6. Make sure each order's **selling** USD price exceeds your cost basis: the
+   buyer pays your mapped LTC price, while Google Play charges the card on the
+   emulator for the official Discord price (plus applicable tax).
+7. Run `npm run gift:test` (queue/lease/hold/deliver), `npm run live:test`
+   (mock wallet/rate), and `npm run gmail:test` (SMTP/notification logic) before
+   enabling on a live deployment.
 
 ---
 
@@ -602,14 +608,15 @@ Operator session (cookie) or admin API key:
 | `POST /api/admin/login` | `{ username, password }` → signed session cookie |
 | `POST /api/admin/logout` | Clear session cookie |
 | `GET /api/admin/orders` | List orders, filters/counts, adapter name |
-| `GET /api/admin/orders/:id` | Full order detail incl. logs and purchase attempts |
+| `GET /api/admin/orders/:id` | Full order detail incl. logs |
 | `PATCH /api/admin/orders/:id` | Update `operatorNote` and/or `status: "refunded"` |
 | `POST /api/admin/orders/:id/fulfill` | Manual delivery `{ deliveryPayload?, operatorNote? }` |
-| `POST /api/admin/orders/:id/retry` | Retry automated Discord purchase `{ allowUnknownOutcome? }` |
+| `POST /api/admin/orders/:id/retry` | Requeue a pending order for the MEmu worker (overrides hold cooldown) |
 | `GET /api/admin/settings` | Browser-safe runtime settings snapshot |
-| `PATCH /api/admin/settings` | Save wallet, rate, Discord token/source, fulfillment settings |
+| `PATCH /api/admin/settings` | Save wallet, rate, fulfillment mode, Hostinger SMTP / Gmail settings |
 | `POST /api/admin/settings/wallet/test` | Read-only check of wallet/rate/Esplora (uses typed values or saved) |
-| `POST /api/admin/settings/discord/test` | Verify token via `/users/@me` and list saved payment sources (cards) |
+| `POST /api/admin/settings/smtp/test` | Send one Hostinger SMTP test email using typed or saved values |
+| `POST /api/admin/settings/gmail/test` | Send one Gmail SMTP test email using typed or saved values |
 | `GET /api/admin/items` | Search/filter catalogue for pricing management |
 | `GET /api/admin/items/:skuId` | Single item with resolved price |
 | `PATCH /api/admin/items/:skuId` | Set/clear price override, hide/show item |
@@ -637,13 +644,11 @@ so the existing bot (`npm run bot`) and scripts keep working.
   `payment_confirmed`, `fulfillment_adapter_error`, `adapter_delivered`,
   `manual_delivery`, `marked_refunded`, …).
 - `PaymentTransaction` — LTC observation ledger with unique `txid` idempotency.
-- `PurchaseAttempt` — each outbound Discord gift purchase: unique `loadId`,
-  persisted `purchaseToken`, SKU, status (`pending | succeeded | failed |
-  unknown`), gift code/URL, HTTP status, Discord error code/message, payment id,
-  redirect URL.
-- `AppSetting` — server key/value store: saved runtime settings
-  (`shop.runtime_settings_v1`, Discord token encrypted inside) and the
-  persisted Discord `purchase_token` (`discord.purchase_token`).
+- `WorkerHeartbeat`, `WorkerLease` — worker liveness and exclusive per-order
+  lease for automated fulfillment.
+- `AppSetting` — server key/value store for saved runtime settings
+  (`shop.runtime_settings_v1`, with the SMTP/Gmail passwords stored encrypted)
+  and catalogue sync state.
 
 ---
 
@@ -659,16 +664,16 @@ npm run start            # in another terminal
 #    manual fulfillment, expiry, late payments)
 npm run smoke
 
-# 3) Discord gift fulfillment adapter against a local mock Discord API
+# 3) MEmu fulfillment queue: paid order -> pending, worker claim/hold/retry/deliver
 #    (no network, no charges; creates and removes its own test orders)
 npm run gift:test
 
-# 4) Live LTC rail + wallet watcher + Discord gift purchase end-to-end
-#    against local mock Esplora / rate / Discord servers (no network/charges)
+# 4) Live LTC rail + wallet watcher + MEmu worker queue end-to-end
+#    against local mock Esplora / rate servers (no network/charges)
 npm run live:test
 
-# 5) Gmail SMTP receipts: address + 16-character app password validation,
-#    encrypted storage, provider selection and buyer emails (json transport)
+# 5) SMTP / Gmail receipts: validation, encrypted storage, provider selection
+#    and buyer emails
 npm run gmail:test
 
 # 6) Automatic catalogue sync: additive inserts, interval gating, persisted
@@ -692,7 +697,8 @@ touch.
 ```
 prisma/
   schema.prisma          models: ShopItem, PriceRule, Order, FulfillmentLog,
-                         PaymentTransaction, PurchaseAttempt, AppSetting
+                         PaymentTransaction, AppSetting, WorkerHeartbeat,
+                         WorkerLease, OrderLease
   seed.ts                seeds 2,027 collectibles + 22 price rules
   data/collectibles.json generated catalogue snapshot
 src/
@@ -704,7 +710,8 @@ src/
     api/items, api/orders, api/orders/[id], api/webhooks/ltc, api/dev/simulate
     api/admin/login, logout, orders, orders/[id], orders/[id]/fulfill,
     api/admin/orders/[id]/retry, items, items/[skuId], price-rules, sync,
-    api/admin/settings, settings/wallet/test, settings/discord/test
+    api/admin/settings, settings/wallet/test, settings/gmail/test,
+    settings/smtp/test, api/admin/worker/*
   instrumentation.ts     starts the embedded background worker on server boot
   components/            storefront (StorefrontHero, ParticleField, CollectibleCard,
                          ShopExperience, useInView) + checkout/admin/Help Center views
@@ -719,17 +726,18 @@ src/
     catalog-sync.ts      automatic catalogue refresh schedule, state, status
     payment/             provider interface, mock + live providers, rate lookup,
                          Esplora client, live watcher, webhook processor
-    fulfillment/         FulfillmentAdapter interface, manual queue, Discord
-                         gift adapter, queue orchestration + retries
-    discord/             Store API client, account/card lookup, purchase token
-    notifications/       NotificationProvider (console / SMTP / Gmail)
+    fulfillment/         FulfillmentAdapter interface, manual queue, MEmu worker
+                         queue adapter, queue orchestration + operator retry
+    smtp.ts              Hostinger SMTP presets + pure validators
+    notifications/       NotificationProvider (console / Hostinger SMTP / Gmail)
+    worker.ts            Worker heartbeat lease, hold, deliver
     sync.ts, sync-handler.ts
 scripts/
   worker.ts              background maintenance + wallet watcher loop
   smoke.mjs              end-to-end HTTP tests
-  gift-flow.test.ts      Discord gift adapter tests (mock API)
-  live-flow.test.ts      live LTC + watcher + Discord purchase tests (mock APIs)
-  gmail-flow.test.ts     Gmail receipts tests (json transport)
+  gift-flow.test.ts      MEmu queue + worker lease/hold/deliver tests
+  live-flow.test.ts      live LTC + watcher + MEmu queue tests (mock APIs)
+  gmail-flow.test.ts     SMTP/Gmail receipts tests (json transport)
   catalog-sync.test.ts   automatic catalogue sync tests (stubbed fetch)
   build-collectibles-data.mjs  catalogue builder
 bot/                     Discord bot (uses existing admin APIs)
@@ -742,16 +750,15 @@ public/                  static assets / icon
 
 - Payment rail defaults to sandbox (`mock`, testnet addresses, no real LTC) so
   local tests stay safe. Switch to **Live LTC** in `/admin/settings` with your
-  real wallet and (for automatic delivery) the Discord account with a saved
-  card; the built-in watcher then handles real payments. Live Discord
-  purchases still depend on Discord accepting the token, card and gift
-  purchase (100056/100057 challenges are surfaced for operator retry).
+  real wallet and (for automatic delivery) the MEmu worker signed into Discord
+  with a Google Play payment method; the built-in watcher handles real payments.
+  Older Discord API token/card fields were removed.
 - Next.js expands `$VAR` in `.env` files: escape literal dollar signs in
   passwords/secrets with `\$`.
-- Admin tokens, Discord account tokens, session secrets, webhook secrets and
-  the encryption key live only server-side — never in client bundles or
-  source. The Discord token saved from `/admin/settings` is encrypted with
-  `PAYLOAD_ENCRYPTION_KEY` in `AppSetting` and only a last-4 marker is shown.
+- Admin tokens, worker credentials, SMTP/Gmail passwords, session secrets,
+  webhook secrets and the encryption key live only server-side — never in
+  client bundles or source. Saved SMTP/Gmail passwords are encrypted with
+  `PAYLOAD_ENCRYPTION_KEY` in `AppSetting` and never returned by APIs.
 - Admin login rate limiting is in-memory per running process.
 - Storefront previews load collectible assets from Discord's CDN. Not
   affiliated with Discord Inc.

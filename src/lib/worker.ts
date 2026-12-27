@@ -203,11 +203,34 @@ export async function heartbeatWorker(input: WorkerHeartbeatInput) {
         }
       }
     } else if (input.claim && input.status === "idle") {
+      // A local worker cooldown keeps recently held orders out of the claim
+      // query, unless an operator requeued one from /admin/orders after fixing
+      // the emulator/selectors (the retry log is newer than the hold log).
+      let skipIds = input.skipOrderIds ?? [];
+      if (skipIds.length > 0) {
+        const skipLogs = await tx.fulfillmentLog.findMany({
+          where: {
+            orderId: { in: skipIds },
+            action: { in: ["worker_hold", "fulfillment_retry_requested"] },
+          },
+          orderBy: { createdAt: "desc" },
+          select: { orderId: true, action: true },
+        });
+        const latestAction = new Map<string, string>();
+        for (const log of skipLogs) {
+          if (!latestAction.has(log.orderId)) {
+            latestAction.set(log.orderId, log.action);
+          }
+        }
+        skipIds = skipIds.filter(
+          (orderId) => latestAction.get(orderId) !== "fulfillment_retry_requested",
+        );
+      }
       const next = await tx.order.findFirst({
         where: {
           status: { in: [...FULFILLABLE_STATUSES] },
           lease: { is: null },
-          id: { notIn: input.skipOrderIds && input.skipOrderIds.length > 0 ? input.skipOrderIds : undefined },
+          id: { notIn: skipIds.length > 0 ? skipIds : undefined },
         },
         orderBy: { createdAt: "asc" },
         select: { id: true },
@@ -314,7 +337,6 @@ export async function deliverWorkerOrder(input: WorkerDeliverInput) {
       include: {
         item: true,
         logs: { orderBy: { createdAt: "asc" } },
-        purchaseAttempts: { orderBy: { createdAt: "desc" } },
       },
     });
   });
@@ -378,7 +400,6 @@ export async function holdWorkerOrder(input: WorkerHoldInput) {
       include: {
         item: true,
         logs: { orderBy: { createdAt: "asc" } },
-        purchaseAttempts: { orderBy: { createdAt: "desc" } },
       },
     });
   });

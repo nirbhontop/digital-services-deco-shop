@@ -58,7 +58,6 @@ export async function GET(
       include: {
         item: true,
         logs: { orderBy: { createdAt: "asc" } },
-        purchaseAttempts: { orderBy: { createdAt: "desc" } },
       },
     });
     if (!order) {
@@ -158,7 +157,6 @@ export async function PATCH(
         include: {
           item: true,
           logs: { orderBy: { createdAt: "asc" } },
-          purchaseAttempts: { orderBy: { createdAt: "desc" } },
         },
       });
     });

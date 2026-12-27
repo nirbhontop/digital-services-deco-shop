@@ -20,10 +20,9 @@ export type {
  * (Admin → Settings) layered over .env defaults:
  * - "gmail"   : buyer receipts sent through Gmail SMTP (address + app password)
  * - "console" : logs what would be emailed (no real mail)
- * - "smtp"    : generic SMTP server from SMTP_* env vars
+ * - "smtp"    : Hostinger or custom SMTP server from saved settings (or SMTP_* env)
  */
 export async function getNotificationProvider(): Promise<NotificationProvider> {
-  const env = getEnv();
   const settings = await getRuntimeSettings();
   switch (settings.notificationProvider) {
     case "gmail":
@@ -32,7 +31,14 @@ export async function getNotificationProvider(): Promise<NotificationProvider> {
         settings.gmailAppPassword,
       );
     case "smtp":
-      return new SmtpNotificationProvider(env);
+      return new SmtpNotificationProvider({
+        host: settings.smtpHost,
+        port: settings.smtpPort,
+        secure: settings.smtpSecure,
+        user: settings.smtpUser,
+        password: settings.smtpPassword,
+        from: settings.smtpFrom,
+      });
     case "console":
     default:
       return new ConsoleNotificationProvider();

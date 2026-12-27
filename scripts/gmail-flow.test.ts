@@ -16,6 +16,10 @@ nextEnv.loadEnvConfig(process.cwd(), false);
 process.env.NOTIFICATION_PROVIDER = "console";
 delete process.env.GMAIL_USER;
 delete process.env.GMAIL_APP_PASSWORD;
+delete process.env.SMTP_HOST;
+delete process.env.SMTP_USER;
+delete process.env.SMTP_PASSWORD;
+delete process.env.SMTP_FROM;
 process.env.EMBEDDED_WORKER = "false";
 
 import nodemailer from "nodemailer";
@@ -56,6 +60,18 @@ async function main(): Promise<void> {
     "../src/lib/notifications/gmail-provider"
   );
   const { getNotificationProvider } = await import("../src/lib/notifications");
+  const {
+    HOSTINGER_SMTP_HOST,
+    HOSTINGER_SMTP_PRESETS,
+    describeSmtpError,
+    extractEmailAddress,
+    normalizeSmtpFrom,
+    normalizeSmtpHost,
+    resolveSmtpFrom,
+  } = await import("../src/lib/smtp");
+  const { SmtpNotificationProvider, createSmtpTransport } = await import(
+    "../src/lib/notifications/smtp-provider"
+  );
 
   const savedSettings = await prisma.appSetting.findUnique({
     where: { key: RUNTIME_SETTINGS_KEY },
@@ -317,6 +333,175 @@ async function main(): Promise<void> {
       cleared.settings.notificationProvider === "console" &&
         cleared.gmail.configured === false &&
         cleared.gmail.source === "none" &&
+        (await getNotificationProvider()).name === "console",
+    );
+
+    console.log("\n[6] Hostinger SMTP helpers + settings");
+    check(
+      "Hostinger presets cover 465 SSL/TLS and 587 STARTTLS",
+      HOSTINGER_SMTP_PRESETS.length === 2 &&
+        HOSTINGER_SMTP_PRESETS[0]?.host === HOSTINGER_SMTP_HOST &&
+        HOSTINGER_SMTP_PRESETS[0]?.port === 465 &&
+        HOSTINGER_SMTP_PRESETS[0]?.secure === true &&
+        HOSTINGER_SMTP_PRESETS[1]?.host === HOSTINGER_SMTP_HOST &&
+        HOSTINGER_SMTP_PRESETS[1]?.port === 587 &&
+        HOSTINGER_SMTP_PRESETS[1]?.secure === false,
+    );
+    check(
+      "host normalization lowercases and rejects schemes/spaces",
+      normalizeSmtpHost("  SMTP.Hostinger.COM ") === "smtp.hostinger.com" &&
+        normalizeSmtpHost("smtp://smtp.hostinger.com") === null &&
+        normalizeSmtpHost("bad host") === null,
+    );
+    check(
+      "From header parser resolves default sender from mailbox",
+      extractEmailAddress('"Decor Vault" <no-reply@deco.example>') ===
+        "no-reply@deco.example" &&
+        normalizeSmtpFrom("") === "" &&
+        normalizeSmtpFrom("not-an-email") === null &&
+        resolveSmtpFrom("", "no-reply@deco.example") ===
+          '"Decor Vault" <no-reply@deco.example>' &&
+        resolveSmtpFrom('"Shop" <shop@deco.example>', "no-reply@deco.example") ===
+          '"Shop" <shop@deco.example>',
+    );
+    const tls465 = createSmtpTransport({
+      host: "smtp.hostinger.com",
+      port: 465,
+      secure: true,
+      user: "no-reply@deco.example",
+      password: "1234567890123456",
+    }).options as unknown as { host: string; port: number; secure: boolean; requireTLS: boolean };
+    const tls587 = createSmtpTransport({
+      host: "smtp.hostinger.com",
+      port: 587,
+      secure: false,
+      user: "no-reply@deco.example",
+      password: "1234567890123456",
+    }).options as unknown as { secure: boolean; requireTLS: boolean };
+    check(
+      "Hostinger transport: 465 implicit TLS, 587 STARTTLS required",
+      tls465.host === "smtp.hostinger.com" &&
+        tls465.port === 465 &&
+        tls465.secure === true &&
+        tls465.requireTLS === false &&
+        tls587.secure === false &&
+        tls587.requireTLS === true,
+      JSON.stringify({ tls465, tls587 }),
+    );
+    check(
+      "Hostinger auth/TLS errors map to actionable hints",
+      describeSmtpError(new Error("535 Invalid login"), "smtp.hostinger.com").includes(
+        "Hostinger",
+      ) &&
+        describeSmtpError(
+          new Error("wrong version number"),
+          "smtp.hostinger.com",
+        ).includes("465"),
+    );
+
+    await expectSettingsError(
+      "SMTP mode requires host, user and password",
+      { notificationProvider: "smtp" },
+      "smtpHost",
+    );
+    await expectSettingsError(
+      "invalid SMTP port rejected",
+      { smtpPort: 70000 },
+      "smtpPort",
+    );
+    await expectSettingsError(
+      "invalid SMTP From header rejected",
+      { smtpFrom: "bad <" },
+      "smtpFrom",
+    );
+
+    const smtpPassword = "1234 5678 9012 3456";
+    const smtpSaved = await settingsModule.updateRuntimeSettings({
+      notificationProvider: "smtp",
+      smtpHost: "SMTP.Hostinger.COM",
+      smtpPort: 465,
+      smtpSecure: true,
+      smtpUser: "no-reply@deco.example",
+      smtpPassword,
+      smtpFrom: '"Decor Vault" <no-reply@deco.example>',
+    });
+    const smtpJson = JSON.stringify(smtpSaved);
+    check(
+      "Hostinger SMTP settings saved with normalized host + hidden password",
+      smtpSaved.settings.notificationProvider === "smtp" &&
+        smtpSaved.settings.smtpHost === "smtp.hostinger.com" &&
+        smtpSaved.settings.smtpPort === 465 &&
+        smtpSaved.settings.smtpSecure === true &&
+        smtpSaved.settings.smtpUser === "no-reply@deco.example" &&
+        smtpSaved.smtp.configured === true &&
+        smtpSaved.smtp.source === "saved" &&
+        smtpSaved.issues.length === 0 &&
+        !smtpJson.includes("1234567890123456") &&
+        !smtpJson.includes("1234 5678 9012 3456") &&
+        !smtpJson.includes("smtpPassword"),
+      JSON.stringify({ settings: smtpSaved.settings, smtp: smtpSaved.smtp, issues: smtpSaved.issues }),
+    );
+    const smtpRow = await prisma.appSetting.findUnique({ where: { key: RUNTIME_SETTINGS_KEY } });
+    const storedSmtpPassword = decryptSecret(JSON.parse(smtpRow!.value).smtpPasswordEnc);
+    check(
+      "SMTP password stored encrypted and decrypted server-side",
+      !smtpRow!.value.includes("1234567890123456") &&
+        storedSmtpPassword === "1234 5678 9012 3456",
+    );
+    const smtpRuntime = await settingsModule.getRuntimeSettings();
+    const smtpProvider = await getNotificationProvider();
+    check(
+      "notification provider resolves to SMTP with saved Hostinger config",
+      smtpRuntime.notificationProvider === "smtp" &&
+        smtpRuntime.smtpHost === "smtp.hostinger.com" &&
+        smtpRuntime.smtpPassword === "1234 5678 9012 3456" &&
+        smtpProvider.name === "smtp",
+    );
+
+    captured.length = 0;
+    const smtpWithTransport = new SmtpNotificationProvider(
+      {
+        host: "smtp.hostinger.com",
+        port: 465,
+        secure: true,
+        user: "no-reply@deco.example",
+        password: "1234567890123456",
+        from: "",
+      },
+      { transport: jsonTransport },
+    );
+    await smtpWithTransport.sendOrderCreated(context);
+    await smtpWithTransport.sendPaymentConfirmed(context);
+    await smtpWithTransport.sendDelivery(context, "https://discord.com/gifts/SMTPGIFTCODE1");
+    await smtpWithTransport.sendTest("no-reply@deco.example");
+    check(
+      "SMTP provider sends 4 buyer/test emails from the mailbox default sender",
+      captured.length === 4 &&
+        captured.every(
+          (mail) =>
+            mail.from.includes('"Decor Vault" <no-reply@deco.example>') ||
+            (mail.from.includes("Decor Vault") &&
+              mail.from.includes("no-reply@deco.example")),
+        ) &&
+        captured[2]!.text.includes("https://discord.com/gifts/SMTPGIFTCODE1") &&
+        captured[3]!.subject.includes("SMTP test") &&
+        captured[3]!.to.includes("no-reply@deco.example"),
+      JSON.stringify(captured.map((mail) => ({ from: mail.from, to: mail.to, subject: mail.subject }))),
+    );
+
+    await expectSettingsError(
+      "cannot clear SMTP password while SMTP mode stays on",
+      { clearSmtpPassword: true },
+      "smtpPassword",
+    );
+    const smtpCleared = await settingsModule.updateRuntimeSettings({
+      notificationProvider: "console",
+      clearSmtpPassword: true,
+    });
+    check(
+      "SMTP password cleared once mode returns to console",
+      smtpCleared.smtp.configured === false &&
+        smtpCleared.smtp.source === "none" &&
         (await getNotificationProvider()).name === "console",
     );
 
